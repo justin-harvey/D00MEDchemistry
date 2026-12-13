@@ -52,6 +52,14 @@ class DoomChemistryGame {
         this.mouseLocked = false;
         this.hoveredTarget = null; // Nearest interactable station or locked door
 
+        // Touch / iPad controls state
+        this.isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+        this.touchMoveForward = 0;
+        this.touchMoveStrafe = 0;
+        this.joyTouchId = null;
+        this.lookTouchId = null;
+        this.lastLookX = 0;
+
         // Game objects
         this.doors = [];
         this.puzzleStations = [];
@@ -791,9 +799,151 @@ class DoomChemistryGame {
         });
 
         window.addEventListener('resize', () => this.resizeCanvas());
+        window.addEventListener('orientationchange', () => {
+            setTimeout(() => this.resizeCanvas(), 150);
+        });
+
+        this.setupTouchControls();
+    }
+
+    setupTouchControls() {
+        const touchControls = document.getElementById('touchControls');
+        const joystickZone = document.getElementById('joystickZone');
+        const joystickKnob = document.getElementById('joystickKnob');
+        const interactBtn = document.getElementById('touchInteractBtn');
+
+        const enableTouchUI = () => {
+            this.isTouchDevice = true;
+            if (touchControls && this.gameStarted && !this.currentPuzzle && !this.gameWon && !this.gameOver) {
+                touchControls.classList.add('active');
+            }
+        };
+
+        window.addEventListener('touchstart', enableTouchUI, { passive: true, once: true });
+
+        if (joystickZone && joystickKnob) {
+            const maxRadius = 42;
+
+            const updateJoystick = (touch) => {
+                const rect = joystickZone.getBoundingClientRect();
+                const cx = rect.left + rect.width / 2;
+                const cy = rect.top + rect.height / 2;
+                let dx = touch.clientX - cx;
+                let dy = touch.clientY - cy;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist > maxRadius) {
+                    dx = (dx / dist) * maxRadius;
+                    dy = (dy / dist) * maxRadius;
+                }
+
+                joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+                this.touchMoveStrafe = dx / maxRadius;
+                this.touchMoveForward = -dy / maxRadius;
+            };
+
+            const resetJoystick = () => {
+                this.joyTouchId = null;
+                this.touchMoveStrafe = 0;
+                this.touchMoveForward = 0;
+                joystickKnob.style.transform = 'translate(0px, 0px)';
+            };
+
+            joystickZone.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                enableTouchUI();
+                if (this.joyTouchId === null && e.changedTouches.length > 0) {
+                    const t = e.changedTouches[0];
+                    this.joyTouchId = t.identifier;
+                    updateJoystick(t);
+                }
+            }, { passive: false });
+
+            joystickZone.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                for (const t of e.changedTouches) {
+                    if (t.identifier === this.joyTouchId) {
+                        updateJoystick(t);
+                        break;
+                    }
+                }
+            }, { passive: false });
+
+            joystickZone.addEventListener('touchend', (e) => {
+                for (const t of e.changedTouches) {
+                    if (t.identifier === this.joyTouchId) {
+                        resetJoystick();
+                        break;
+                    }
+                }
+            });
+
+            joystickZone.addEventListener('touchcancel', resetJoystick);
+        }
+
+        // Touch-and-drag on the 3D view to look around
+        this.canvas.addEventListener('touchstart', (e) => {
+            if (!this.gameStarted || this.currentPuzzle || this.gameWon || this.gameOver) return;
+            e.preventDefault();
+            enableTouchUI();
+            if (this.lookTouchId === null && e.changedTouches.length > 0) {
+                const t = e.changedTouches[0];
+                this.lookTouchId = t.identifier;
+                this.lastLookX = t.clientX;
+            }
+        }, { passive: false });
+
+        this.canvas.addEventListener('touchmove', (e) => {
+            if (!this.gameStarted || this.currentPuzzle || this.gameWon || this.gameOver) return;
+            e.preventDefault();
+            for (const t of e.changedTouches) {
+                if (t.identifier === this.lookTouchId) {
+                    const deltaX = t.clientX - this.lastLookX;
+                    this.lastLookX = t.clientX;
+                    this.player.angle += deltaX * 0.006;
+                    this.player.angle = ((this.player.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+                    break;
+                }
+            }
+        }, { passive: false });
+
+        const endLook = (e) => {
+            for (const t of e.changedTouches) {
+                if (t.identifier === this.lookTouchId) {
+                    this.lookTouchId = null;
+                    break;
+                }
+            }
+        };
+        this.canvas.addEventListener('touchend', endLook);
+        this.canvas.addEventListener('touchcancel', endLook);
+
+        // Big USE / Interact button
+        if (interactBtn) {
+            interactBtn.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                if (this.gameStarted && !this.currentPuzzle && !this.gameWon && !this.gameOver) {
+                    this.interact();
+                }
+            }, { passive: false });
+
+            interactBtn.addEventListener('click', () => {
+                if (this.gameStarted && !this.currentPuzzle && !this.gameWon && !this.gameOver) {
+                    this.interact();
+                }
+            });
+        }
+    }
+
+    syncTouchControlsVisibility() {
+        const touchControls = document.getElementById('touchControls');
+        if (!touchControls) return;
+        const shouldShow = this.isTouchDevice && this.gameStarted && !this.currentPuzzle && !this.gameWon && !this.gameOver;
+        touchControls.classList.toggle('active', shouldShow);
     }
 
     requestPointerLockSafe() {
+        if (this.isTouchDevice) return;
         try {
             const p = this.canvas.requestPointerLock && this.canvas.requestPointerLock();
             if (p && typeof p.catch === 'function') {
@@ -828,6 +978,7 @@ class DoomChemistryGame {
         this.gameStartTime = Date.now();
         this.lastFrameTime = performance.now();
         this.resizeCanvas();
+        this.syncTouchControlsVisibility();
         this.requestPointerLockSafe();
 
         // Start fanfare
@@ -893,18 +1044,20 @@ class DoomChemistryGame {
         }
         this.player.angle = ((this.player.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
 
-        let forward = 0;
-        let strafe = 0;
+        let forward = this.touchMoveForward;
+        let strafe = this.touchMoveStrafe;
 
         if (this.keys['KeyW'] || this.keys['ArrowUp']) forward += 1;
         if (this.keys['KeyS'] || this.keys['ArrowDown']) forward -= 1;
         if (this.keys['KeyD']) strafe += 1;
         if (this.keys['KeyA']) strafe -= 1;
 
-        if (forward !== 0 || strafe !== 0) {
-            const len = Math.hypot(forward, strafe);
-            forward /= len;
-            strafe /= len;
+        const mag = Math.hypot(forward, strafe);
+        if (mag > 0.08) {
+            if (mag > 1) {
+                forward /= mag;
+                strafe /= mag;
+            }
 
             const speed = (this.keys['ShiftLeft'] || this.keys['ShiftRight'])
                 ? this.player.sprintSpeed
@@ -1034,6 +1187,26 @@ class DoomChemistryGame {
         }
 
         this.hoveredTarget = best;
+
+        // Update iPad / touch USE button state
+        const interactBtn = document.getElementById('touchInteractBtn');
+        const interactIcon = document.getElementById('touchInteractIcon');
+        const interactLabel = document.getElementById('touchInteractLabel');
+        if (interactBtn && interactIcon && interactLabel) {
+            if (best && best.kind === 'station') {
+                interactBtn.classList.add('ready');
+                interactIcon.textContent = '🧪';
+                interactLabel.textContent = 'SOLVE';
+            } else if (best && best.kind === 'door') {
+                interactBtn.classList.add('ready');
+                interactIcon.textContent = this.player.keys > 0 ? '🔓' : '🔒';
+                interactLabel.textContent = this.player.keys > 0 ? 'UNLOCK' : 'LOCKED';
+            } else {
+                interactBtn.classList.remove('ready');
+                interactIcon.textContent = '🧪';
+                interactLabel.textContent = 'USE';
+            }
+        }
     }
 
     interact() {
@@ -1073,6 +1246,13 @@ class DoomChemistryGame {
         this.currentPuzzle = puzzle;
         this.isSubmittingAnswer = false;
         this.keys = {}; // Stop movement
+        this.touchMoveForward = 0;
+        this.touchMoveStrafe = 0;
+        this.joyTouchId = null;
+        this.lookTouchId = null;
+        const knob = document.getElementById('joystickKnob');
+        if (knob) knob.style.transform = 'translate(0px, 0px)';
+        this.syncTouchControlsVisibility();
 
         document.getElementById('puzzleTitle').textContent = puzzle.title;
 
@@ -1204,6 +1384,7 @@ class DoomChemistryGame {
         if (puzzleModal) puzzleModal.style.display = 'none';
         this.currentPuzzle = null;
         this.isSubmittingAnswer = false;
+        this.syncTouchControlsVisibility();
 
         if (this.gameStarted && !this.gameWon && !this.gameOver) {
             setTimeout(() => this.requestPointerLockSafe(), 80);
@@ -1536,13 +1717,14 @@ class DoomChemistryGame {
         if (this.hoveredTarget && !this.currentPuzzle) {
             let promptText = '';
             let subText = '';
+            const actionPrefix = this.isTouchDevice ? 'Tap SOLVE' : '[E] Use';
             if (this.hoveredTarget.kind === 'station') {
-                promptText = `[E] Use ${this.hoveredTarget.obj.name}`;
+                promptText = `${actionPrefix} ${this.hoveredTarget.obj.name}`;
                 subText = `Chemistry Station #${this.hoveredTarget.obj.puzzleId}`;
             } else if (this.hoveredTarget.kind === 'door') {
                 const door = this.hoveredTarget.obj;
                 promptText = this.player.keys > 0
-                    ? `[E] Unlock ${door.label} (Use Keycard)`
+                    ? `${this.isTouchDevice ? 'Tap UNLOCK' : '[E] Unlock'} ${door.label} (Keycard)`
                     : `🔒 ${door.label} — Solve Station #${door.puzzleId}`;
                 subText = this.player.keys > 0 ? 'Master Keycard Ready' : 'Locked Security Door';
             }
@@ -1568,10 +1750,12 @@ class DoomChemistryGame {
             this.ctx.textAlign = 'left';
         }
 
-        // Subtle pointer-lock hint if mouse isn't locked yet
+        // Subtle pointer-lock / touch hint at top
         if (!this.mouseLocked && !this.currentPuzzle && !this.gameWon && !this.gameOver) {
             this.ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
-            const msg = 'Click view for Mouse Look  •  WASD Move  •  Arrows Turn  •  E Interact  •  H Controls';
+            const msg = this.isTouchDevice
+                ? 'Left Stick: Move  •  Drag Screen: Look Around  •  Tap SOLVE at Stations'
+                : 'Click view for Mouse Look  •  WASD Move  •  Arrows Turn  •  E Interact  •  H Controls';
             this.ctx.font = '12px Courier New, monospace';
             const mw = this.ctx.measureText(msg).width + 24;
             this.ctx.fillRect(cx - mw / 2, 12, mw, 26);
@@ -1785,6 +1969,7 @@ class DoomChemistryGame {
             document.exitPointerLock();
         }
         this.closePuzzle();
+        this.syncTouchControlsVisibility();
 
         const victoryNotes = [523, 659, 784, 1047, 1319];
         victoryNotes.forEach((note, i) => {
@@ -1826,6 +2011,7 @@ class DoomChemistryGame {
         if (document.pointerLockElement) {
             document.exitPointerLock();
         }
+        this.syncTouchControlsVisibility();
         const overlay = document.createElement('div');
         overlay.className = 'end-overlay gameover-overlay';
         overlay.innerHTML = `
