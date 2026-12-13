@@ -134,73 +134,73 @@ class DoomChemistryGame {
         this.currentPunIndex = 0;
         this.lastPunTime = 0;
 
-        // Chemistry puzzles database
+        // Floor 1: High School IB Chemistry — Atomic Structure (Protons, Neutrons, Electrons)
         this.chemistryPuzzles = [
             {
                 id: 1,
-                type: 'periodic-table',
-                title: '🧪 Periodic Table Challenge',
-                question: 'What is the atomic number of Carbon?',
-                options: ['4', '6', '8', '12'],
+                type: 'protons',
+                title: '🧪 Atomic Number & Protons',
+                question: 'An atom of Carbon has an atomic number (Z) of 6. How many protons are in its nucleus?',
+                options: ['3 protons', '6 protons', '12 protons', '18 protons'],
                 correct: 1,
-                explanation: 'Carbon has 6 protons, so its atomic number is 6. Diamond and graphite are both made of carbon!',
+                explanation: 'The atomic number (Z) equals the number of protons in the nucleus — every Carbon atom has 6 protons.',
                 reward: 100,
-                funFact: 'Carbon is the building block of all known life on Earth!'
+                funFact: 'Changing the number of protons changes the element itself!'
             },
             {
                 id: 2,
-                type: 'equation-balancing',
-                title: '⚖️ Balance the Chemical Equation',
-                question: 'Balance: H₂ + O₂ → H₂O',
-                options: ['2H₂ + O₂ → 2H₂O', 'H₂ + 2O₂ → H₂O', 'H₂ + O₂ → 2H₂O', '3H₂ + O₂ → 3H₂O'],
-                correct: 0,
-                explanation: '2H₂ + O₂ → 2H₂O balances the equation with 4 H atoms and 2 O atoms on each side.',
+                type: 'neutrons',
+                title: '⚛️ Finding Neutrons',
+                question: 'An atom of Sodium-23 (²³₁₁Na) has atomic number 11 and mass number 23. How many neutrons does it have?',
+                options: ['11 neutrons', '12 neutrons', '23 neutrons', '34 neutrons'],
+                correct: 1,
+                explanation: 'Neutrons = Mass number (A) − Atomic number (Z) = 23 − 11 = 12 neutrons.',
                 reward: 150,
-                funFact: 'This reaction powers liquid-fuel rocket engines when hydrogen and oxygen combust!'
+                funFact: 'Protons and neutrons together are called nucleons and make up nearly all of an atom’s mass.'
             },
             {
                 id: 3,
-                type: 'molecular-structure',
-                title: '🔬 Molecular Structure',
-                question: 'Which molecule has a bent molecular shape?',
-                options: ['CO₂ (carbon dioxide)', 'H₂O (water)', 'CH₄ (methane)', 'NH₃ (ammonia)'],
-                correct: 1,
-                explanation: 'Water (H₂O) has a bent geometry (~104.5°) due to two lone pairs on the oxygen atom.',
+                type: 'electrons',
+                title: '⚡ Neutral Atoms & Electrons',
+                question: 'A neutral Oxygen atom has 8 protons. How many electrons orbit its nucleus?',
+                options: ['4 electrons', '6 electrons', '8 electrons', '16 electrons'],
+                correct: 2,
+                explanation: 'In a neutral atom, the number of negatively charged electrons equals the number of positively charged protons (8).',
                 reward: 120,
-                funFact: 'Water’s bent shape and hydrogen bonding make ice less dense than liquid water, so it floats!'
+                funFact: 'An electron has ~1/1836 the mass of a proton, yet controls all chemical bonding!'
             },
             {
                 id: 4,
-                type: 'stoichiometry',
-                title: '🧮 Stoichiometry Problem',
-                question: 'How many moles of O₂ are needed to react with 2 moles of CH₄ in: CH₄ + 2O₂ → CO₂ + 2H₂O?',
-                options: ['2 moles', '4 moles', '1 mole', '6 moles'],
-                correct: 1,
-                explanation: '1 mole of CH₄ needs 2 moles of O₂, so 2 moles of CH₄ require 4 moles of O₂.',
+                type: 'ions',
+                title: '🔋 Ions & Electron Count',
+                question: 'A Magnesium ion (Mg²⁺) has atomic number 12 and a +2 charge. How many electrons does it have?',
+                options: ['10 electrons', '12 electrons', '14 electrons', '24 electrons'],
+                correct: 0,
+                explanation: 'A +2 charge means the neutral Mg atom (12 electrons) lost 2 electrons: 12 − 2 = 10 electrons.',
                 reward: 180,
-                funFact: 'This is methane combustion — the same reaction that runs a natural gas stove!'
+                funFact: 'Positive ions (cations) form by losing electrons; negative ions (anions) form by gaining electrons.'
             },
             {
                 id: 5,
-                type: 'ph-calculation',
-                title: '🌡️ pH Calculation',
-                question: 'What is the pH of a solution with [H⁺] = 1 × 10⁻⁴ M?',
-                options: ['4', '10', '-4', '14'],
-                correct: 0,
-                explanation: 'pH = -log₁₀[H⁺] = -log₁₀(1 × 10⁻⁴) = 4, which is mildly acidic.',
+                type: 'isotopes',
+                title: '🧬 Isotopes Explained',
+                question: 'Carbon-12 and Carbon-14 are isotopes of Carbon. What is DIFFERENT between them?',
+                options: ['Number of protons', 'Number of neutrons', 'Atomic number (Z)', 'Element symbol'],
+                correct: 1,
+                explanation: 'Isotopes of the same element have the same number of protons (6), but different numbers of neutrons (6 vs. 8).',
                 reward: 200,
-                funFact: 'The pH scale was introduced by Danish chemist Søren Sørensen in 1909!'
+                funFact: 'Carbon-14 is used in radiocarbon dating to determine the age of ancient fossils!'
             },
             {
                 id: 6,
-                type: 'gas-laws',
-                title: '🎈 Gas Laws Challenge',
-                question: 'Using PV = nRT, if pressure doubles while temperature and moles stay constant, what happens to volume?',
-                options: ['Volume doubles', 'Volume halves', 'Volume stays the same', 'Volume quadruples'],
-                correct: 1,
-                explanation: 'By Boyle’s Law, pressure and volume are inversely proportional at constant temperature.',
+                type: 'subatomic',
+                title: '🔬 Subatomic Particles',
+                question: 'Which subatomic particle has NO electric charge (0) and is located inside the nucleus?',
+                options: ['Proton', 'Electron', 'Neutron', 'Positron'],
+                correct: 2,
+                explanation: 'Neutrons are electrically neutral (charge = 0) and sit in the nucleus alongside positively charged protons (+1).',
                 reward: 160,
-                funFact: 'Boyle’s Law also explains why your ears pop when climbing a mountain or flying!'
+                funFact: 'James Chadwick discovered the neutron in 1932 and won the Nobel Prize in Physics!'
             }
         ];
 
@@ -1037,7 +1037,7 @@ class DoomChemistryGame {
         ];
 
         const names = floor === 1
-            ? ['Periodic Table Terminal', 'Equation Synthesizer (Mezzanine)', 'Cryo Molecular Microscope', 'Refinery Stoichiometry Console', 'Skybridge pH Analyzer', 'Quantum Vault Gas Chamber']
+            ? ['Proton Counter Terminal', 'Neutron Mass Spectrometer (Mezzanine)', 'Electron Cloud Microscope', 'Ion Charge Console (Refinery)', 'Isotope Analyzer (Skybridge)', 'Nucleus Vault Chamber']
             : ['Orbital Spectrometer', 'Calorimetry Bay (Mezzanine)', 'Cryo Organic Synth Desk', 'Refinery Kinetics Monitor', 'Skybridge Equilibrium Reactor', 'Quantum Voltaic Cell'];
 
         this.puzzleStations = [
