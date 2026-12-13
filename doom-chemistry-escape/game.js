@@ -14,10 +14,12 @@ class DoomChemistryGame {
 
         // Map grid system (in tile units; 1 tile = TILE_SIZE world pixels)
         this.TILE_SIZE = 64;
-        this.MAP_WIDTH = 12;
-        this.MAP_HEIGHT = 9;
+        this.MAP_WIDTH = 28;
+        this.MAP_HEIGHT = 22;
         this.map = [];
         this.wallTypes = [];
+        this.floorMap = []; // 0 = atrium, 1 = upper deck, 2 = ramp, 3 = sunken cryo bay
+        this.CEILING_Z = 2.35; // High DOOM hangar ceilings (in tile units)
 
         // Game state
         this.gameStarted = false;
@@ -27,14 +29,15 @@ class DoomChemistryGame {
         this.instructionsVisible = false;
 
         this.player = {
-            x: 1.5 * this.TILE_SIZE,
-            y: 1.5 * this.TILE_SIZE,
-            angle: 0.35, // Facing into the first lab room toward station 1
+            x: 2.5 * this.TILE_SIZE,
+            y: 10.5 * this.TILE_SIZE,
+            angle: 0,
+            elevation: 0, // Smooth floor elevation (supports multi-level decks & ramps)
             health: 100,
             maxHealth: 100,
             keys: 0,
-            walkSpeed: 2.9 * this.TILE_SIZE,   // pixels/sec
-            sprintSpeed: 4.3 * this.TILE_SIZE, // pixels/sec
+            walkSpeed: 3.1 * this.TILE_SIZE,   // pixels/sec
+            sprintSpeed: 4.6 * this.TILE_SIZE, // pixels/sec
             turnSpeed: 2.4,                    // rad/sec for keyboard turning
             bobPhase: 0,
             bobAmount: 0
@@ -44,7 +47,8 @@ class DoomChemistryGame {
         this.puzzlesSolved = 0;
         this.floorPuzzlesSolved = 0;
         this.currentFloor = 1;
-        this.maxFloors = 1; // 1 = Quick Lab (6 puzzles), 2 = Full Facility (12 puzzles)
+        this.gameMode = 'hangar'; // 'hangar' (sprawling 6), 'full' (sprawling + Floor 2 = 12), 'classic' (compact 6)
+        this.maxFloors = 1;
         this.totalPuzzles = 6;
         this.gameTime = 0;
         this.gameStartTime = 0;
@@ -322,6 +326,9 @@ class DoomChemistryGame {
             brick: () => this.createBrickTexture(),
             door: () => this.createMetalDoorTexture(true),
             labFloor: () => this.createLabFloorTexture(),
+            catwalkFloor: () => this.createCatwalkFloorTexture(),
+            rampFloor: () => this.createRampFloorTexture(),
+            cryoFloor: () => this.createCryoFloorTexture(),
             ceiling: () => this.createCeilingTexture(),
             computer: () => this.createComputerTexture(false),
             computerSolved: () => this.createComputerTexture(true),
@@ -487,6 +494,72 @@ class DoomChemistryGame {
         ctx.fillRect(4, 4, 8, 8);
         ctx.fillRect(36, 36, 8, 8);
 
+        return canvas;
+    }
+
+    createCatwalkFloorTexture() {
+        const s = this.TEXTURE_SIZE;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = s;
+        const ctx = canvas.getContext('2d');
+
+        // Elevated industrial steel deck with hazard trim
+        ctx.fillStyle = '#3b424c';
+        ctx.fillRect(0, 0, s, s);
+
+        ctx.fillStyle = '#262b33';
+        for (let y = 4; y < s; y += 8) {
+            for (let x = 4; x < s; x += 8) {
+                ctx.fillRect(x, y, 4, 4);
+            }
+        }
+
+        // Amber safety edge accents
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(2, 2, s - 4, s - 4);
+        return canvas;
+    }
+
+    createRampFloorTexture() {
+        const s = this.TEXTURE_SIZE;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = s;
+        const ctx = canvas.getContext('2d');
+
+        // Ribbed metal ramp treads
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(0, 0, s, s);
+        for (let y = 0; y < s; y += 8) {
+            ctx.fillStyle = '#64748b';
+            ctx.fillRect(0, y, s, 3);
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(0, y + 3, s, 2);
+        }
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(0, 0, 4, s);
+        ctx.fillRect(s - 4, 0, 4, s);
+        return canvas;
+    }
+
+    createCryoFloorTexture() {
+        const s = this.TEXTURE_SIZE;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = s;
+        const ctx = canvas.getContext('2d');
+
+        // Sunken cool blue-teal cryo containment floor
+        ctx.fillStyle = '#153243';
+        ctx.fillRect(0, 0, s, s);
+        ctx.fillStyle = '#1c4257';
+        ctx.fillRect(0, 0, s / 2, s / 2);
+        ctx.fillRect(s / 2, s / 2, s / 2, s / 2);
+        ctx.strokeStyle = '#0c202c';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(0, 0, s / 2, s / 2);
+        ctx.strokeRect(s / 2, s / 2, s / 2, s / 2);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+        ctx.fillRect(6, 6, 10, 10);
         return canvas;
     }
 
@@ -796,15 +869,205 @@ class DoomChemistryGame {
         }
     }
 
+    getTileElevation(mx, my) {
+        if (!this.floorMap || !this.floorMap[my]) return 0;
+        const f = this.floorMap[my][mx] || 0;
+        if (f === 1) return 0.78;  // Elevated Upper Mezzanine / Skybridge
+        if (f === 2) return 0.39;  // Ramp / Stairs
+        if (f === 3) return -0.32; // Sunken Cryo-Containment Bay
+        return 0;                  // Main Atrium Floor
+    }
+
     generateLevel(floor = 1) {
+        if (this.gameMode === 'classic') {
+            this.generateClassicLevel(floor);
+        } else {
+            this.generateHangarLevel(floor);
+        }
+    }
+
+    // Sprawling 28x22 DOOM-style Grand Chemistry Hangar (high ceilings, open atrium, pillars, upper/lower floors)
+    generateHangarLevel(floor = 1) {
         this.currentFloor = floor;
         this.floorPuzzlesSolved = 0;
         this.teleporter = null;
+        this.MAP_WIDTH = 28;
+        this.MAP_HEIGHT = 22;
+        this.CEILING_Z = 2.35;
+        this.MAX_DEPTH = 26;
+
+        // Start in the West Entry Plaza looking East into the massive Central Reactor Atrium
+        this.player.x = 2.5 * this.TILE_SIZE;
+        this.player.y = 10.5 * this.TILE_SIZE;
+        this.player.angle = 0;
+        this.player.elevation = 0;
+
+        // Build empty 28x22 shell with outer walls
+        this.map = Array.from({ length: this.MAP_HEIGHT }, (_, y) =>
+            Array.from({ length: this.MAP_WIDTH }, (_, x) =>
+                (x === 0 || x === this.MAP_WIDTH - 1 || y === 0 || y === this.MAP_HEIGHT - 1) ? 1 : 0
+            )
+        );
+
+        // Floor elevation types: 0 = atrium, 1 = upper deck (+0.78), 2 = ramp (+0.39), 3 = sunken cryo (-0.32)
+        this.floorMap = Array.from({ length: this.MAP_HEIGHT }, () => Array(this.MAP_WIDTH).fill(0));
+
+        // Wall textures (1 = steel lab wall, 2 = brick/reactor masonry)
+        this.wallTypes = Array.from({ length: this.MAP_HEIGHT }, (_, y) =>
+            Array.from({ length: this.MAP_WIDTH }, (_, x) =>
+                ((x + y) % 5 === 0) ? 2 : (floor === 2 ? 2 : 1)
+            )
+        );
+
+        const setWall = (x, y, type = 1) => {
+            if (y >= 0 && y < this.MAP_HEIGHT && x >= 0 && x < this.MAP_WIDTH) {
+                this.map[y][x] = 1;
+                this.wallTypes[y][x] = type;
+            }
+        };
+
+        // 1. Entry Plaza framing walls (leaving a huge 4-tile wide open archway at rows 9..12!)
+        for (let y = 1; y <= 8; y++) setWall(5, y, 1);
+        for (let y = 13; y <= 20; y++) setWall(5, y, 1);
+        // North & South bounds of West Entry Hall
+        for (let x = 1; x <= 5; x++) { setWall(x, 6, 2); setWall(x, 15, 2); }
+
+        // 2. Massive Central Reactor Atrium (cols 6..18, rows 6..15) with 4 towering structural pillars
+        setWall(9, 8, 2);
+        setWall(15, 8, 2);
+        setWall(9, 13, 2);
+        setWall(15, 13, 2);
+
+        // Elevated Central Mezzanine Deck (cols 11..13, rows 9..12) + West/East Ramps
+        for (let y = 9; y <= 12; y++) {
+            for (let x = 11; x <= 13; x++) this.floorMap[y][x] = 1;
+        }
+        this.floorMap[10][10] = 2; this.floorMap[11][10] = 2;
+        this.floorMap[10][14] = 2; this.floorMap[11][14] = 2;
+
+        // 3. North Sunken Cryo-Containment Bay (cols 6..18, rows 1..5)
+        for (let x = 6; x <= 18; x++) {
+            if (x < 10 || x > 14) setWall(x, 5, 1); // Wide 5-tile open overlook into Cryo Bay!
+        }
+        for (let y = 1; y <= 4; y++) {
+            for (let x = 6; x <= 18; x++) this.floorMap[y][x] = 3;
+        }
+        for (let x = 10; x <= 14; x++) this.floorMap[5][x] = 2; // Wide ramp down into Cryo Bay
+
+        // 4. South Upper Skybridge & Overlook (cols 6..18, rows 16..20)
+        for (let x = 6; x <= 18; x++) {
+            if (x !== 8 && x !== 9 && x !== 15 && x !== 16) setWall(x, 16, 1); // Two wide ramp entrances!
+        }
+        for (let y = 17; y <= 20; y++) {
+            for (let x = 6; x <= 18; x++) this.floorMap[y][x] = 1;
+        }
+        this.floorMap[16][8] = 2; this.floorMap[16][9] = 2;
+        this.floorMap[16][15] = 2; this.floorMap[16][16] = 2;
+
+        // 5. East Wing divider wall (col 19) with two grand Blast Doors
+        for (let y = 1; y <= 20; y++) setWall(19, y, 1);
+        // Divider between East Refinery (rows 1..13) and Southeast Quantum Vault (rows 15..20)
+        for (let x = 20; x <= 26; x++) setWall(x, 14, 2);
+
+        // Refinery pillars (large open east hall)
+        setWall(23, 4, 2);
+        setWall(23, 10, 2);
+        // Elevated platform inside East Refinery
+        for (let y = 6; y <= 8; y++) {
+            for (let x = 23; x <= 25; x++) this.floorMap[y][x] = 1;
+        }
+        this.floorMap[7][22] = 2;
+
+        // Open doorways in col 19 for our Blast Doors
+        this.map[10][19] = 2; // Main East Refinery Blast Door
+        this.map[18][19] = 2; // Southeast Quantum Vault Blast Door
+        this.floorMap[18][19] = 1; // Connects seamlessly from South Skybridge!
+        for (let y = 15; y <= 20; y++) {
+            for (let x = 20; x <= 26; x++) this.floorMap[y][x] = 1;
+        }
+
+        const baseId = floor === 1 ? 0 : 6;
+
+        this.doors = [
+            { mapX: 19, mapY: 10, locked: true, puzzleId: baseId + 1, openProgress: 0, label: 'East Refinery Blast Door' },
+            { mapX: 19, mapY: 18, locked: true, puzzleId: baseId + 4, openProgress: 0, label: 'Quantum Vault Blast Door' }
+        ];
+
+        const names = floor === 1
+            ? ['Periodic Table Terminal', 'Equation Synthesizer (Mezzanine)', 'Cryo Molecular Microscope', 'Refinery Stoichiometry Console', 'Skybridge pH Analyzer', 'Quantum Vault Gas Chamber']
+            : ['Orbital Spectrometer', 'Calorimetry Bay (Mezzanine)', 'Cryo Organic Synth Desk', 'Refinery Kinetics Monitor', 'Skybridge Equilibrium Reactor', 'Quantum Voltaic Cell'];
+
+        this.puzzleStations = [
+            { mapX: 4, mapY: 10, puzzleId: baseId + 1, solved: false, type: 'computer', name: names[0] },
+            { mapX: 12, mapY: 10, puzzleId: baseId + 2, solved: false, type: 'periodicTable', name: names[1] },
+            { mapX: 12, mapY: 2, puzzleId: baseId + 3, solved: false, type: 'microscope', name: names[2] },
+            { mapX: 24, mapY: 7, puzzleId: baseId + 4, solved: false, type: 'computer', name: names[3] },
+            { mapX: 8, mapY: 19, puzzleId: baseId + 5, solved: false, type: 'periodicTable', name: names[4] },
+            { mapX: 24, mapY: 18, puzzleId: baseId + 6, solved: false, type: 'microscope', name: names[5] }
+        ];
+
+        this.puzzleStations.forEach(station => {
+            this.map[station.mapY][station.mapX] = 3;
+        });
+
+        this.items = [
+            { mapX: 12, mapY: 14, type: 'health', value: 25 },
+            { mapX: 21, mapY: 3, type: 'health', value: 25 },
+            { mapX: 12, mapY: 19, type: 'key', value: 1 }
+        ];
+
+        this.enemies = [
+            {
+                x: 15.5 * this.TILE_SIZE,
+                y: 3.0 * this.TILE_SIZE,
+                homeX: 15.5 * this.TILE_SIZE,
+                homeY: 3.0 * this.TILE_SIZE,
+                speed: 62,
+                alive: true,
+                texKey: 'acidSlime',
+                name: 'HCl Acid Vapor',
+                reaction: 'HCl + NaOH → NaCl + H₂O (Neutralized!)'
+            },
+            {
+                x: 21.5 * this.TILE_SIZE,
+                y: 8.5 * this.TILE_SIZE,
+                homeX: 21.5 * this.TILE_SIZE,
+                homeY: 8.5 * this.TILE_SIZE,
+                speed: 66,
+                alive: true,
+                texKey: 'radicalOrb',
+                name: 'Hydroxyl Radical (OH•)',
+                reaction: 'Free Radical stabilized with Antioxidant!'
+            },
+            {
+                x: 14.5 * this.TILE_SIZE,
+                y: 18.5 * this.TILE_SIZE,
+                homeX: 14.5 * this.TILE_SIZE,
+                homeY: 18.5 * this.TILE_SIZE,
+                speed: 65,
+                alive: true,
+                texKey: 'acidSlime',
+                name: 'Sulfuric Mist (H₂SO₄)',
+                reaction: 'H₂SO₄ + 2NaOH → Na₂SO₄ + 2H₂O (Neutralized!)'
+            }
+        ];
+    }
+
+    generateClassicLevel(floor = 1) {
+        this.currentFloor = floor;
+        this.floorPuzzlesSolved = 0;
+        this.teleporter = null;
+        this.MAP_WIDTH = 12;
+        this.MAP_HEIGHT = 9;
+        this.CEILING_Z = 1.3;
+        this.MAX_DEPTH = 14;
+        this.floorMap = Array.from({ length: this.MAP_HEIGHT }, () => Array(this.MAP_WIDTH).fill(0));
 
         // Reset player start position
         this.player.x = 1.5 * this.TILE_SIZE;
         this.player.y = 1.5 * this.TILE_SIZE;
         this.player.angle = 0.35;
+        this.player.elevation = 0;
 
         // 2D grid map: 0 = floor, 1 = wall, 2 = door, 3 = puzzle station
         this.map = [
@@ -1051,13 +1314,15 @@ class DoomChemistryGame {
             helpBtn.addEventListener('click', () => this.toggleInstructions());
         }
 
-        // Mode selector buttons (Floor 1 Quick vs Full 2-Floor Lab)
+        // Mode selector buttons (Grand Hangar / Full 2-Floor Facility / Classic Lab)
         document.querySelectorAll('.mode-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('selected'));
                 btn.classList.add('selected');
-                this.maxFloors = parseInt(btn.dataset.mode, 10) || 1;
+                this.gameMode = btn.dataset.mode || 'hangar';
+                this.maxFloors = this.gameMode === 'full' ? 2 : 1;
                 this.totalPuzzles = this.maxFloors * 6;
+                this.generateLevel(1);
                 this.updateHUD();
             });
         });
@@ -1431,10 +1696,12 @@ class DoomChemistryGame {
         if (this.floorPuzzlesSolved >= 6) {
             if (this.currentFloor < this.maxFloors) {
                 if (!this.teleporter) {
-                    this.teleporter = { mapX: 5, mapY: 4 };
+                    this.teleporter = this.gameMode === 'classic'
+                        ? { mapX: 5, mapY: 4 }
+                        : { mapX: 12, mapY: 11 };
                     this.playSound(440, 180, 'triangle');
                     setTimeout(() => this.playSound(880, 280, 'triangle'), 140);
-                    this.showTemporaryMessage('🌀 Floor 1 Complete! Step into the Purple Teleporter in the center hall for Floor 2!', '#c084fc');
+                    this.showTemporaryMessage('🌀 Floor 1 Complete! Step into the Purple Teleporter on the Central Deck for Floor 2!', '#c084fc');
                 }
             } else if (!this.gameWon) {
                 this.gameWon = true;
@@ -1554,6 +1821,12 @@ class DoomChemistryGame {
         } else {
             this.player.bobAmount = Math.max(0, this.player.bobAmount - dt * 6);
         }
+
+        // Smoothly climb ramps / adjust player eye elevation across multi-level floors
+        const curMapX = Math.floor(this.player.x / this.TILE_SIZE);
+        const curMapY = Math.floor(this.player.y / this.TILE_SIZE);
+        const targetElev = this.getTileElevation(curMapX, curMapY);
+        this.player.elevation += (targetElev - this.player.elevation) * Math.min(1, dt * 8);
     }
 
     checkGridCollision(x, y, radius) {
@@ -1900,8 +2173,15 @@ class DoomChemistryGame {
         const projScale = w / (2 * this.PLANE_LEN);
         const bobOffset = Math.sin(this.player.bobPhase) * 3.5 * this.player.bobAmount;
         const horizonY = Math.floor(h / 2 + bobOffset);
+        const eyeZ = Math.max(0.2, Math.min(this.CEILING_Z - 0.35, 0.55 + this.player.elevation));
+        const ceilHeightAboveEye = this.CEILING_Z - eyeZ;
 
-        const floorTex = this.textureData.labFloor;
+        const floorTexList = [
+            this.textureData.labFloor,
+            this.textureData.catwalkFloor,
+            this.textureData.rampFloor,
+            this.textureData.cryoFloor
+        ];
         const ceilTex = this.textureData.ceiling;
 
         const rayDirX0 = dirX - planeX;
@@ -1909,7 +2189,7 @@ class DoomChemistryGame {
         const rayDirX1 = dirX + planeX;
         const rayDirY1 = dirY + planeY;
 
-        // 1. FLOOR & CEILING CASTING (scanline-by-scanline with DOOM p_lights pulse)
+        // 1. FLOOR & CEILING CASTING (supports high vaulted ceilings + multi-zone floor textures)
         const labLightPulse = 0.96 + Math.sin(performance.now() * 0.0035) * 0.04;
         for (let y = 0; y < h; y++) {
             const isFloor = y >= horizonY;
@@ -1927,14 +2207,13 @@ class DoomChemistryGame {
                 continue;
             }
 
-            const rowDistance = (0.5 * projScale) / p;
-            const shade = Math.max(0.15, Math.min(1.0, (1.0 - rowDistance / this.MAX_DEPTH) * labLightPulse));
+            const rowDistance = ((isFloor ? eyeZ : ceilHeightAboveEye) * projScale) / p;
+            const shade = Math.max(0.16, Math.min(1.0, (1.0 - rowDistance / this.MAX_DEPTH) * labLightPulse));
             const floorStepX = (rowDistance * (rayDirX1 - rayDirX0)) / w;
             const floorStepY = (rowDistance * (rayDirY1 - rayDirY0)) / w;
             let floorX = posX + rowDistance * rayDirX0;
             let floorY = posY + rowDistance * rayDirY0;
 
-            const tex = isFloor ? floorTex : ceilTex;
             const rowOff = y * w * 4;
 
             for (let x = 0; x < w; x++) {
@@ -1942,6 +2221,14 @@ class DoomChemistryGame {
                 const ty = Math.floor(floorY * texSize) & texMask;
                 const tIdx = (ty * texSize + tx) * 4;
                 const pIdx = rowOff + x * 4;
+
+                let tex = ceilTex;
+                if (isFloor) {
+                    const fmx = Math.floor(floorX);
+                    const fmy = Math.floor(floorY);
+                    const fType = (this.floorMap[fmy] && this.floorMap[fmy][fmx]) || 0;
+                    tex = floorTexList[fType] || floorTexList[0];
+                }
 
                 pixels[pIdx] = tex[tIdx] * shade;
                 pixels[pIdx + 1] = tex[tIdx + 1] * shade;
@@ -1987,7 +2274,7 @@ class DoomChemistryGame {
             let doorSlide = 0;
             let steps = 0;
 
-            while (!hit && steps < 32) {
+            while (!hit && steps < 48) {
                 steps++;
                 if (sideDistX < sideDistY) {
                     sideDistX += deltaDistX;
@@ -2022,10 +2309,11 @@ class DoomChemistryGame {
             const perpWallDist = Math.max(0.05, side === 0 ? (sideDistX - deltaDistX) : (sideDistY - deltaDistY));
             this.zBuffer[x] = perpWallDist;
 
-            const lineHeight = Math.floor(projScale / perpWallDist);
-            const slidePixels = Math.floor(lineHeight * doorSlide);
-            const rawStart = Math.floor(horizonY - lineHeight / 2);
-            const rawEnd = Math.floor(horizonY + lineHeight / 2) - slidePixels;
+            const rawStart = Math.floor(horizonY - (ceilHeightAboveEye * projScale) / perpWallDist);
+            const rawBottom = Math.floor(horizonY + (eyeZ * projScale) / perpWallDist);
+            const wallSpan = Math.max(1, rawBottom - rawStart);
+            const slidePixels = Math.floor(wallSpan * doorSlide);
+            const rawEnd = rawBottom - slidePixels;
 
             const drawStart = Math.max(0, rawStart);
             const drawEnd = Math.min(h - 1, rawEnd);
@@ -2047,7 +2335,9 @@ class DoomChemistryGame {
             const sideShade = side === 1 ? 0.78 : 1.0;
             const shade = fog * sideShade;
 
-            const step = texSize / lineHeight;
+            // Tile texture cleanly up high walls (doors stretch full height)
+            const vRepeat = wallType === 3 ? 1.0 : this.CEILING_Z;
+            const step = (texSize * vRepeat) / wallSpan;
             let texPos = (drawStart - rawStart + slidePixels) * step;
 
             for (let y = drawStart; y <= drawEnd; y++) {
@@ -2063,8 +2353,8 @@ class DoomChemistryGame {
             }
         }
 
-        // 3. SPRITE RENDERING (Z-buffered, camera-space matrix transform)
-        this.renderSpritesToBuffer(posX, posY, dirX, dirY, planeX, planeY, projScale, horizonY);
+        // 3. SPRITE RENDERING (Z-buffered, camera-space matrix transform with multi-floor Z elevation)
+        this.renderSpritesToBuffer(posX, posY, dirX, dirY, planeX, planeY, projScale, horizonY, eyeZ);
 
         // Blit pixel buffer to main canvas
         this.renderCtx.putImageData(this.frameImageData, 0, 0);
@@ -2072,7 +2362,7 @@ class DoomChemistryGame {
         this.ctx.drawImage(this.renderCanvas, 0, 0, this.canvas.width, this.canvas.height);
     }
 
-    renderSpritesToBuffer(posX, posY, dirX, dirY, planeX, planeY, projScale, horizonY) {
+    renderSpritesToBuffer(posX, posY, dirX, dirY, planeX, planeY, projScale, horizonY, eyeZ) {
         const w = this.RENDER_WIDTH;
         const h = this.RENDER_HEIGHT;
         const pixels = this.framePixels;
@@ -2088,14 +2378,14 @@ class DoomChemistryGame {
             sprites.push({
                 x: sx,
                 y: sy,
+                z: this.getTileElevation(station.mapX, station.mapY),
                 distSq,
                 tex: this.textureData[texKey] || this.textureData.computer,
-                scale: 0.78,
-                vOffset: 0.12
+                scale: 0.82
             });
         }
 
-        const itemFloat = Math.sin(performance.now() * 0.005) * 0.04;
+        const itemFloat = Math.sin(performance.now() * 0.005) * 0.05;
         for (const item of this.items) {
             const sx = item.mapX + 0.5;
             const sy = item.mapY + 0.5;
@@ -2103,15 +2393,15 @@ class DoomChemistryGame {
             sprites.push({
                 x: sx,
                 y: sy,
+                z: this.getTileElevation(item.mapX, item.mapY) + 0.08 + itemFloat,
                 distSq,
                 tex: item.type === 'health' ? this.textureData.healthPack : this.textureData.keyCard,
-                scale: 0.42,
-                vOffset: 0.28 + itemFloat
+                scale: 0.44
             });
         }
 
         // Rogue Unstable Molecules (school-safe DOOM enemies)
-        const enemyBob = Math.sin(performance.now() * 0.007) * 0.06;
+        const enemyBob = Math.sin(performance.now() * 0.007) * 0.08;
         for (const enemy of this.enemies) {
             if (!enemy.alive) continue;
             const sx = enemy.x / this.TILE_SIZE;
@@ -2120,10 +2410,10 @@ class DoomChemistryGame {
             sprites.push({
                 x: sx,
                 y: sy,
+                z: this.getTileElevation(Math.floor(sx), Math.floor(sy)) + 0.14 + enemyBob,
                 distSq,
                 tex: this.textureData[enemy.texKey] || this.textureData.acidSlime,
-                scale: 0.64,
-                vOffset: 0.08 + enemyBob
+                scale: 0.66
             });
         }
 
@@ -2135,10 +2425,10 @@ class DoomChemistryGame {
             sprites.push({
                 x: sx,
                 y: sy,
+                z: this.getTileElevation(this.teleporter.mapX, this.teleporter.mapY) + 0.04,
                 distSq,
                 tex: this.textureData.teleporter,
-                scale: 0.85 + Math.sin(performance.now() * 0.008) * 0.06,
-                vOffset: 0.05
+                scale: 0.9 + Math.sin(performance.now() * 0.008) * 0.06
             });
         }
 
@@ -2157,12 +2447,13 @@ class DoomChemistryGame {
             if (transformY <= 0.15 || transformY > this.MAX_DEPTH) continue;
 
             const spriteScreenX = Math.floor((w / 2) * (1 + transformX / transformY));
-            const spriteHeight = Math.abs(Math.floor((projScale / transformY) * sp.scale));
+            const rawBottomY = horizonY + ((eyeZ - sp.z) * projScale) / transformY;
+            const rawTopY = horizonY + ((eyeZ - (sp.z + sp.scale)) * projScale) / transformY;
+            const spriteHeight = Math.max(2, Math.floor(rawBottomY - rawTopY));
             const spriteWidth = spriteHeight;
-            const vMoveScreen = Math.floor((projScale / transformY) * sp.vOffset);
 
-            const drawStartY = Math.max(0, Math.floor(-spriteHeight / 2 + horizonY + vMoveScreen));
-            const drawEndY = Math.min(h - 1, Math.floor(spriteHeight / 2 + horizonY + vMoveScreen));
+            const drawStartY = Math.max(0, Math.floor(rawTopY));
+            const drawEndY = Math.min(h - 1, Math.floor(rawBottomY));
             const drawStartX = Math.max(0, Math.floor(-spriteWidth / 2 + spriteScreenX));
             const drawEndX = Math.min(w - 1, Math.floor(spriteWidth / 2 + spriteScreenX));
 
@@ -2176,8 +2467,7 @@ class DoomChemistryGame {
                 if (texX < 0 || texX >= texSize) continue;
 
                 for (let y = drawStartY; y <= drawEndY; y++) {
-                    const d = y - vMoveScreen - horizonY + spriteHeight / 2;
-                    const texY = Math.floor((d * texSize) / spriteHeight);
+                    const texY = Math.floor(((y - rawTopY) * texSize) / spriteHeight);
                     if (texY < 0 || texY >= texSize) continue;
 
                     const tIdx = (texY * texSize + texX) * 4;
@@ -2429,17 +2719,18 @@ class DoomChemistryGame {
     }
 
     renderMinimap() {
-        const tileSize = 13;
+        const maxDim = Math.max(this.MAP_WIDTH, this.MAP_HEIGHT);
+        const tileSize = Math.max(5, Math.floor(170 / maxDim));
         const mapW = this.MAP_WIDTH * tileSize;
         const mapH = this.MAP_HEIGHT * tileSize;
-        const minimapX = this.canvas.width - mapW - 16;
-        const minimapY = 16;
+        const minimapX = this.canvas.width - mapW - 14;
+        const minimapY = 14;
 
         this.ctx.fillStyle = 'rgba(8, 14, 18, 0.85)';
-        this.ctx.fillRect(minimapX - 4, minimapY - 4, mapW + 8, mapH + 24);
+        this.ctx.fillRect(minimapX - 4, minimapY - 4, mapW + 8, mapH + 22);
         this.ctx.strokeStyle = '#00ff88';
         this.ctx.lineWidth = 1.5;
-        this.ctx.strokeRect(minimapX - 4, minimapY - 4, mapW + 8, mapH + 24);
+        this.ctx.strokeRect(minimapX - 4, minimapY - 4, mapW + 8, mapH + 22);
 
         for (let y = 0; y < this.MAP_HEIGHT; y++) {
             for (let x = 0; x < this.MAP_WIDTH; x++) {
@@ -2453,9 +2744,10 @@ class DoomChemistryGame {
                 } else if (cell === 2) {
                     const door = this.doors.find(d => d.mapX === x && d.mapY === y);
                     this.ctx.fillStyle = (door && door.locked) ? '#ef4444' : '#22c55e';
-                    this.ctx.fillRect(tx + 1, ty + 1, tileSize - 2, tileSize - 2);
+                    this.ctx.fillRect(tx, ty, tileSize, tileSize);
                 } else {
-                    this.ctx.fillStyle = '#18222c';
+                    const fType = (this.floorMap[y] && this.floorMap[y][x]) || 0;
+                    this.ctx.fillStyle = fType === 1 ? '#3b3322' : fType === 2 ? '#334155' : fType === 3 ? '#102c3d' : '#18222c';
                     this.ctx.fillRect(tx, ty, tileSize, tileSize);
                 }
             }
@@ -2466,7 +2758,8 @@ class DoomChemistryGame {
             const tx = minimapX + st.mapX * tileSize;
             const ty = minimapY + st.mapY * tileSize;
             this.ctx.fillStyle = st.solved ? '#22c55e' : '#38bdf8';
-            this.ctx.fillRect(tx + 2, ty + 2, tileSize - 4, tileSize - 4);
+            const pad = tileSize > 8 ? 2 : 0;
+            this.ctx.fillRect(tx + pad, ty + pad, Math.max(4, tileSize - pad * 2), Math.max(4, tileSize - pad * 2));
         }
 
         // Items
