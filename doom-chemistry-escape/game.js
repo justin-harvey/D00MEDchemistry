@@ -1851,15 +1851,17 @@ class DoomChemistryGame {
             const dy = (sin * forward + cos * strafe) * speed * dt;
 
             const radius = 14;
+            const oldX = this.player.x;
+            const oldY = this.player.y;
             const curElev = this.getTileElevation(
-                Math.floor(this.player.x / this.TILE_SIZE),
-                Math.floor(this.player.y / this.TILE_SIZE)
+                Math.floor(oldX / this.TILE_SIZE),
+                Math.floor(oldY / this.TILE_SIZE)
             );
-            if (!this.checkGridCollision(this.player.x + dx, this.player.y, radius, curElev)) {
-                this.player.x += dx;
+            if (!this.checkGridCollision(oldX + dx, oldY, radius, curElev, oldX, oldY)) {
+                this.player.x = oldX + dx;
             }
-            if (!this.checkGridCollision(this.player.x, this.player.y + dy, radius, curElev)) {
-                this.player.y += dy;
+            if (!this.checkGridCollision(this.player.x, oldY + dy, radius, curElev, this.player.x, oldY)) {
+                this.player.y = oldY + dy;
             }
 
             // Head-bob while moving
@@ -1876,13 +1878,31 @@ class DoomChemistryGame {
         this.player.elevation += (targetElev - this.player.elevation) * Math.min(1, dt * 8);
     }
 
-    checkGridCollision(x, y, radius, currentElev = null) {
+    checkGridCollision(x, y, radius, currentElev = null, oldX = null, oldY = null) {
         const points = [
             [x - radius, y - radius],
             [x + radius, y - radius],
             [x - radius, y + radius],
             [x + radius, y + radius]
         ];
+
+        // Track tiles already overlapped by the player's current bounding box so dropping off a ledge never traps trailing corners
+        let oldMinX = 0, oldMaxX = -1, oldMinY = 0, oldMaxY = -1;
+        if (oldX !== null && oldY !== null) {
+            oldMinX = Math.floor((oldX - radius) / this.TILE_SIZE);
+            oldMaxX = Math.floor((oldX + radius) / this.TILE_SIZE);
+            oldMinY = Math.floor((oldY - radius) / this.TILE_SIZE);
+            oldMaxY = Math.floor((oldY + radius) / this.TILE_SIZE);
+        }
+
+        // Prevent center from stepping directly up a tall cliff (> MAXSTEPHEIGHT)
+        if (currentElev !== null) {
+            const centerMapX = Math.floor(x / this.TILE_SIZE);
+            const centerMapY = Math.floor(y / this.TILE_SIZE);
+            if (this.getTileElevation(centerMapX, centerMapY) - currentElev > 0.36) {
+                return true;
+            }
+        }
 
         for (const [px, py] of points) {
             const mapX = Math.floor(px / this.TILE_SIZE);
@@ -1902,11 +1922,17 @@ class DoomChemistryGame {
                 }
             }
 
-            // DOOM MAXSTEPHEIGHT check (inspired by p_map.c): can drop off ledges, must use stairs to climb!
+            // DOOM MAXSTEPHEIGHT check: block newly entering a tall ledge, but allow trailing corners to slide freely off a ledge you just dropped from
             if (currentElev !== null) {
                 const tileElev = this.getTileElevation(mapX, mapY);
                 if (tileElev - currentElev > 0.36) {
-                    return true;
+                    const alreadyOverlapping =
+                        oldX !== null &&
+                        mapX >= oldMinX && mapX <= oldMaxX &&
+                        mapY >= oldMinY && mapY <= oldMaxY;
+                    if (!alreadyOverlapping) {
+                        return true;
+                    }
                 }
             }
         }
