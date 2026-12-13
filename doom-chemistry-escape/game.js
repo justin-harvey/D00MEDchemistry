@@ -1,3 +1,38 @@
+// ===== Secret wave arena settings (text, enemy types and difficulty all live here) =====
+const ARENA_TEXT = {
+    doorLabel: 'Loose Brick Wall',
+    pushPrompt: 'Push the loose bricks',
+    pushSub: 'This wall sounds hollow...',
+    found: '{{sparkle}} SECRET FOUND! A hidden reactor lies behind the bricks (+250 pts)',
+    welcome: '{{biohazard}} FREE RADICAL REACTOR: survive the waves! Grab Vitamin C antioxidants.',
+    name: 'FREE RADICAL REACTOR',
+    minimapLegend: '■ Reactor  ● Radicals  ● Gas',
+    waveIncoming: n => `{{biohazard}} Wave ${n}! Neutralize every unstable molecule!`,
+    waveCleared: (n, bonus) => `{{check}} Wave ${n} neutralized! +${bonus} pts, +10 HP`,
+    antioxidant: calmed => `{{heart}} Vitamin C antioxidant! +15 HP, Neutralizer boosted${calmed ? `, ${calmed} radical${calmed > 1 ? 's' : ''} stabilized` : ''}!`,
+    gasHit: '{{biohazard}} Toxic Cl₂ gas cloud! Step out of it!',
+    defeat: (n, best) => `{{biohazard}} Reactor overload on Wave ${n}! Best: Wave ${best}. Ejected to the lab with health restored.`,
+    kill: pts => `{{bolt}} Neutralized! +${pts}`,
+    boostLabel: 'ANTIOXIDANT BOOST'
+};
+const ARENA_ENEMY_TYPES = [
+    { texKey: 'acidSlime', name: 'HCl Acid Vapor', minWave: 1, speed: 58, hp: 1, dmg: 10, pts: 50 },
+    { texKey: 'radicalOrb', name: 'Hydroxyl Radical (OH•)', minWave: 2, speed: 84, hp: 1, dmg: 8, pts: 60, radical: true },
+    { texKey: 'superoxide', name: 'Superoxide Radical (O₂•⁻)', minWave: 4, speed: 50, hp: 3, dmg: 15, pts: 120, radical: true }
+];
+const ARENA_TUNING = {
+    baseEnemies: 3, enemiesPerWave: 2, maxEnemies: 18, speedPerWave: 6,
+    maxGas: 6, gasSpeed: 22, gasDamage: 4,
+    antioxidantEvery: 14, antioxidantHeal: 15, boostSeconds: 8,
+    healPerWave: 10, defeatHealthFloor: 60
+};
+// [halo color, core color, label] for the arena-only sprites
+const ARENA_TEX = {
+    tough: ['#ff5f5f', '#b91c1c', 'O₂⁻'],
+    gas: ['#c6f432', '#65a30d', 'Cl₂'],
+    pickup: ['#fb923c', '#f97316', 'C']
+};
+
 class DoomChemistryGame {
     constructor() {
         this.canvas = document.getElementById('gameCanvas');
@@ -133,6 +168,13 @@ class DoomChemistryGame {
         ];
         this.currentPunIndex = 0;
         this.lastPunTime = 0;
+
+        // ===== Secret wave arena (Grand Hangar only): text and tuning in one place =====
+        this.arenaText = ARENA_TEXT;
+        this.arenaEnemyTypes = ARENA_ENEMY_TYPES;
+        this.arenaTuning = ARENA_TUNING;
+        this.arena = null;
+        this.mapOffsetX = 0;
 
         // Floor 1: High School IB Chemistry — Atomic Structure (Protons, Neutrons, Electrons)
         this.chemistryPuzzles = [
@@ -342,7 +384,10 @@ class DoomChemistryGame {
             keyCard: () => this.createKeyCardTexture(),
             acidSlime: () => this.createRogueMoleculeTexture('#39ff14', '#00b894', 'H⁺'),
             radicalOrb: () => this.createRogueMoleculeTexture('#ff4dff', '#a855f7', 'OH•'),
-            teleporter: () => this.createTeleporterTexture()
+            teleporter: () => this.createTeleporterTexture(),
+            superoxide: () => this.createRogueMoleculeTexture(ARENA_TEX.tough[0], ARENA_TEX.tough[1], ARENA_TEX.tough[2]),
+            gasCloud: () => this.createGasCloudTexture(ARENA_TEX.gas[0], ARENA_TEX.gas[1], ARENA_TEX.gas[2]),
+            antioxidant: () => this.createAntioxidantTexture(ARENA_TEX.pickup[0], ARENA_TEX.pickup[1], ARENA_TEX.pickup[2])
         };
 
         for (const [name, fn] of Object.entries(builders)) {
@@ -825,6 +870,69 @@ class DoomChemistryGame {
         return canvas;
     }
 
+    // Drifting gas cloud: overlapping puffs with a dithered edge (sprites only support on/off transparency)
+    createGasCloudTexture(color, darkColor, label) {
+        const s = this.TEXTURE_SIZE;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = s;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, s, s);
+        const puffs = [[22, 40, 14], [36, 34, 16], [46, 44, 12], [30, 50, 12], [18, 28, 9]];
+        ctx.fillStyle = darkColor;
+        puffs.forEach(([x, y, r]) => { ctx.beginPath(); ctx.arc(x, y, r + 2, 0, Math.PI * 2); ctx.fill(); });
+        ctx.fillStyle = color;
+        puffs.forEach(([x, y, r]) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); });
+        // Dither the outer ring so the cloud reads as see-through
+        const img = ctx.getImageData(0, 0, s, s);
+        for (let y = 0; y < s; y++) {
+            for (let x = 0; x < s; x++) {
+                const i = (y * s + x) * 4;
+                if (img.data[i + 3] > 0 && img.data[i] === parseInt(darkColor.slice(1, 3), 16) && (x + y) % 2 === 0) img.data[i + 3] = 0;
+            }
+        }
+        ctx.putImageData(img, 0, 0);
+        ctx.fillStyle = '#1a2e05';
+        ctx.font = 'bold 12px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, 34, 44);
+        return canvas;
+    }
+
+    // Antioxidant pickup: a glowing capsule with a big letter
+    createAntioxidantTexture(color, darkColor, label) {
+        const s = this.TEXTURE_SIZE;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = s;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, s, s);
+        ctx.fillStyle = '#fff7d6';
+        ctx.beginPath();
+        ctx.arc(32, 32, 26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = darkColor;
+        ctx.beginPath();
+        ctx.arc(32, 32, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(32, 32, 18, 0, Math.PI * 2);
+        ctx.fill();
+        // Segment lines, like a citrus slice
+        ctx.strokeStyle = '#fff7d6';
+        ctx.lineWidth = 2;
+        for (let a = 0; a < 6; a++) {
+            ctx.beginPath();
+            ctx.moveTo(32, 32);
+            ctx.lineTo(32 + Math.cos(a * Math.PI / 3) * 18, 32 + Math.sin(a * Math.PI / 3) * 18);
+            ctx.stroke();
+        }
+        ctx.fillStyle = '#7c2d12';
+        ctx.font = 'bold 22px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, 32, 40);
+        return canvas;
+    }
+
     createTeleporterTexture() {
         const s = this.TEXTURE_SIZE;
         const canvas = document.createElement('canvas');
@@ -926,6 +1034,8 @@ class DoomChemistryGame {
         this.currentFloor = floor;
         this.floorPuzzlesSolved = 0;
         this.teleporter = null;
+        this.mapOffsetX = 0;
+        this.arena = null;
         this.MAP_WIDTH = 28;
         this.MAP_HEIGHT = 22;
         this.CEILING_Z = 2.35;
@@ -1094,10 +1204,14 @@ class DoomChemistryGame {
                 reaction: 'H₂SO₄ + 2NaOH → Na₂SO₄ + 2H₂O (Neutralized!)'
             }
         ];
+
+        this.buildSecretArena();
     }
 
     generateClassicLevel(floor = 1) {
         this.currentFloor = floor;
+        this.mapOffsetX = 0;
+        this.arena = null;
         this.floorPuzzlesSolved = 0;
         this.teleporter = null;
         this.MAP_WIDTH = 12;
@@ -1625,7 +1739,8 @@ class DoomChemistryGame {
 
     fireNeutralizer() {
         if (this.neutralizerCooldown > 0) return;
-        this.neutralizerCooldown = 0.35;
+        const boosted = this.arena && this.arena.boost > 0;
+        this.neutralizerCooldown = boosted ? 0.14 : 0.35;
         this.neutralizerFlash = 1.0;
 
         // Crisp sci-fi neutralizer spray sound
@@ -1633,7 +1748,8 @@ class DoomChemistryGame {
         setTimeout(() => this.playSound(520, 110, 'triangle', 0.05), 50);
 
         // Check if aiming at any living rogue molecule within range
-        const maxRange = 4.8 * this.TILE_SIZE;
+        const maxRange = (boosted ? 7 : 4.8) * this.TILE_SIZE;
+        const aimCone = boosted ? 0.45 : 0.28;
         let hitEnemy = null;
         let bestDist = maxRange;
 
@@ -1648,13 +1764,15 @@ class DoomChemistryGame {
             while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
             while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
 
-            if (Math.abs(angleDiff) < 0.28 && this.hasLineOfSight(this.player.x, this.player.y, enemy.x, enemy.y)) {
+            if (Math.abs(angleDiff) < aimCone && this.hasLineOfSight(this.player.x, this.player.y, enemy.x, enemy.y)) {
                 bestDist = dist;
                 hitEnemy = enemy;
             }
         }
 
-        if (hitEnemy) {
+        if (hitEnemy && hitEnemy.arena) {
+            this.zapArenaEnemy(hitEnemy);
+        } else if (hitEnemy) {
             hitEnemy.alive = false;
             this.score += 75;
             this.healFlash = 0.35;
@@ -1727,6 +1845,7 @@ class DoomChemistryGame {
         if (!this.currentPuzzle) {
             this.handleMovement(dt);
             this.updateEnemies(dt);
+            this.updateArena(dt);
             this.checkItemCollisions();
             this.checkTeleporter();
             this.updateHoveredTarget();
@@ -1741,7 +1860,7 @@ class DoomChemistryGame {
                 if (!this.teleporter) {
                     this.teleporter = this.gameMode === 'classic'
                         ? { mapX: 5, mapY: 4 }
-                        : { mapX: 12, mapY: 11 };
+                        : { mapX: 12 + this.mapOffsetX, mapY: 11 };
                     this.playSound(440, 180, 'triangle');
                     setTimeout(() => this.playSound(880, 280, 'triangle'), 140);
                     this.showTemporaryMessage('{{portal}} Floor 1 Complete! Step into the Purple Teleporter on the Central Deck for Floor 2!', '#c084fc');
@@ -1765,6 +1884,14 @@ class DoomChemistryGame {
 
             let vx = 0;
             let vy = 0;
+            if (enemy.arena) {
+                // Arena molecules always hunt the player, weaving a little so they don't stack up
+                const weave = Math.sin(t * 1.7 + i * 1.3) * 0.35;
+                if (dist > 18) {
+                    vx = ((dx / dist) - (dy / dist) * weave) * enemy.speed;
+                    vy = ((dy / dist) + (dx / dist) * weave) * enemy.speed;
+                }
+            } else
             // Gently drift toward player if visible & within 3.2 tiles, otherwise patrol near home
             if (dist < 3.2 * this.TILE_SIZE && dist > 18 && this.hasLineOfSight(enemy.x, enemy.y, this.player.x, this.player.y)) {
                 vx = (dx / dist) * enemy.speed;
@@ -1778,25 +1905,34 @@ class DoomChemistryGame {
 
             const nextX = enemy.x + vx * dt;
             const nextY = enemy.y + vy * dt;
-            if (!this.checkGridCollision(nextX, enemy.y, 12)) enemy.x = nextX;
+            const leavesArena = enemy.arena && nextX > this.arena.edgeX - 20;
+            if (!leavesArena && !this.checkGridCollision(nextX, enemy.y, 12)) enemy.x = nextX;
             if (!this.checkGridCollision(enemy.x, nextY, 12)) enemy.y = nextY;
 
             // Contact hazard with cooldown
             if (dist < 28 && this.hitCooldown <= 0) {
-                this.hitCooldown = 1.6;
+                this.hitCooldown = enemy.arena ? 1.0 : 1.6;
                 if (!this.godMode) {
-                    this.player.health = Math.max(0, this.player.health - 10);
+                    const dmg = enemy.dmg || 10;
+                    this.player.health = Math.max(0, this.player.health - dmg);
                     this.damageFlash = 0.75;
                     this.setFaceMood('ouch', 1.2);
                     this.playSound(160, 180, 'sawtooth', 0.08);
-                    this.showTemporaryMessage(`{{biohazard}} ${enemy.name} splash! (-10 HP) — Use Space / ZAP to neutralize!`, '#ff6b6b');
-                    if (this.player.health <= 0 && !this.gameOver) {
-                        this.gameOver = true;
-                        this.showGameOverScreen();
-                    }
+                    this.showTemporaryMessage(`{{biohazard}} ${enemy.name} splash! (-${dmg} HP) — Use Space / ZAP to neutralize!`, '#ff6b6b');
+                    this.handleHealthDepleted();
                 }
             }
         }
+    }
+
+    handleHealthDepleted() {
+        if (this.player.health > 0 || this.gameOver) return;
+        if (this.isInArena()) {
+            this.arenaDefeat();
+            return;
+        }
+        this.gameOver = true;
+        this.showGameOverScreen();
     }
 
     checkTeleporter() {
@@ -1967,6 +2103,8 @@ class DoomChemistryGame {
                     this.healFlash = 0.6;
                     this.playSound(520, 180, 'sine');
                     setTimeout(() => this.playSound(740, 180, 'sine'), 90);
+                } else if (item.type === 'antioxidant') {
+                    this.collectAntioxidant();
                 } else if (item.type === 'key') {
                     this.player.keys += item.value;
                     this.score += 100;
@@ -2005,7 +2143,7 @@ class DoomChemistryGame {
                 const dy = door.mapY * this.TILE_SIZE + this.TILE_SIZE / 2;
                 const d = Math.hypot(this.player.x - dx, this.player.y - dy);
                 if (d < 85) {
-                    best = { kind: 'door', obj: door, dist: d };
+                    best = { kind: door.secret ? 'secret' : 'door', obj: door, dist: d };
                     break;
                 }
             }
@@ -2022,6 +2160,10 @@ class DoomChemistryGame {
                 interactBtn.classList.add('ready');
                 LabIcons.set(interactIcon, '{{flask}}');
                 interactLabel.textContent = 'SOLVE';
+            } else if (best && best.kind === 'secret') {
+                interactBtn.classList.add('ready');
+                LabIcons.set(interactIcon, '{{sparkle}}');
+                interactLabel.textContent = 'PUSH';
             } else if (best && best.kind === 'door') {
                 interactBtn.classList.add('ready');
                 LabIcons.set(interactIcon, this.player.keys > 0 ? '{{unlock}}' : '{{lock}}');
@@ -2047,6 +2189,11 @@ class DoomChemistryGame {
             return;
         }
 
+        if (this.hoveredTarget.kind === 'secret') {
+            this.openSecretArena(this.hoveredTarget.obj);
+            return;
+        }
+
         if (this.hoveredTarget.kind === 'door') {
             const door = this.hoveredTarget.obj;
             if (this.player.keys > 0) {
@@ -2060,6 +2207,305 @@ class DoomChemistryGame {
                 this.showTemporaryMessage(`{{lock}} ${door.label} is locked! Solve Chemistry Station #${door.puzzleId} (or use a Keycard).`, '#ff6b6b');
             }
         }
+    }
+
+    // ==================== SECRET WAVE ARENA ====================
+    // A hidden room as big as the Grand Hangar, behind the brick wall at the player's back on spawn.
+    // The arena is built as extra columns on the WEST side of the map, so everything else shifts east.
+
+    buildSecretArena() {
+        const W = 28;
+        const H = this.MAP_HEIGHT;
+        const T = this.TILE_SIZE;
+        const arenaCols = (fn) => Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => fn(x, y)));
+        const aMap = arenaCols((x, y) => (x === 0 || y === 0 || y === H - 1) ? 1 : 0);
+        const aTypes = arenaCols((x, y) => ((x + y) % 3 === 0 ? 1 : 2));
+        const aFloor = arenaCols(() => 0);
+
+        // Brick pillars for cover, plus a 2x2 reactor core in the middle
+        const block = (x0, y0) => { for (let y = y0; y < y0 + 2; y++) for (let x = x0; x < x0 + 2; x++) { aMap[y][x] = 1; aTypes[y][x] = 2; } };
+        [[6, 5], [6, 15], [19, 5], [19, 15], [13, 10]].forEach(([x, y]) => block(x, y));
+        aTypes[10][13] = aTypes[11][14] = 1;
+
+        for (let y = 0; y < H; y++) {
+            this.map[y] = aMap[y].concat(this.map[y]);
+            this.wallTypes[y] = aTypes[y].concat(this.wallTypes[y]);
+            this.floorMap[y] = aFloor[y].concat(this.floorMap[y]);
+        }
+        this.MAP_WIDTH += W;
+        this.mapOffsetX = W;
+
+        // Shift everything that was already placed
+        this.player.x += W * T;
+        this.doors.forEach(d => { d.mapX += W; });
+        this.puzzleStations.forEach(st => { st.mapX += W; });
+        this.items.forEach(it => { it.mapX += W; });
+        this.enemies.forEach(e => { e.x += W * T; e.homeX += W * T; });
+
+        // The loose brick directly behind the start point (the old west wall, row 10 is already brick)
+        const doorX = W;
+        const doorY = Math.floor(this.player.y / T);
+        this.map[doorY][doorX] = 2;
+        this.doors.push({ mapX: doorX, mapY: doorY, locked: true, secret: true, openProgress: 0, label: this.arenaText.doorLabel });
+
+        this.arena = {
+            found: false,
+            state: 'idle',
+            wave: 0,
+            best: 0,
+            kills: 0,
+            timer: 0,
+            boost: 0,
+            oxTimer: 0,
+            gasTick: 0,
+            gas: [],
+            entryHealth: this.player.health,
+            edgeX: W * T,
+            spawnX: this.player.x,
+            spawnY: this.player.y
+        };
+    }
+
+    isInArena() {
+        return !!(this.arena && this.arena.found && this.player.x < this.arena.edgeX);
+    }
+
+    openSecretArena(door) {
+        door.locked = false;
+        this.arena.found = true;
+        this.score += 250;
+        this.setFaceMood('grin', 2.0);
+        // Low grinding rumble, then a reveal chime
+        this.playSound(70, 500, 'sawtooth', 0.07);
+        setTimeout(() => this.playSound(55, 500, 'sawtooth', 0.07), 180);
+        setTimeout(() => this.playSound(660, 160, 'triangle'), 520);
+        setTimeout(() => this.playSound(990, 260, 'triangle'), 640);
+        this.showTemporaryMessage(this.arenaText.found, '#ffd700');
+    }
+
+    randomArenaSpot(minDistTiles) {
+        const T = this.TILE_SIZE;
+        for (let tries = 0; tries < 80; tries++) {
+            const mx = 2 + Math.floor(Math.random() * (this.mapOffsetX - 4));
+            const my = 2 + Math.floor(Math.random() * (this.MAP_HEIGHT - 4));
+            if (this.map[my][mx] !== 0) continue;
+            const x = (mx + 0.5) * T;
+            const y = (my + 0.5) * T;
+            if (Math.hypot(x - this.player.x, y - this.player.y) < minDistTiles * T) continue;
+            if (this.items.some(it => it.mapX === mx && it.mapY === my)) continue;
+            return { mx, my, x, y };
+        }
+        return null;
+    }
+
+    spawnArenaWave() {
+        const A = this.arena;
+        const tune = this.arenaTuning;
+        const n = A.wave;
+        const count = Math.min(tune.maxEnemies, tune.baseEnemies + n * tune.enemiesPerWave);
+        const unlocked = this.arenaEnemyTypes.filter(t => n >= t.minWave);
+
+        for (let i = 0; i < count; i++) {
+            // Newer enemy types get more common as the waves climb
+            const weights = unlocked.map(t => 1 + (n - t.minWave) * 0.35);
+            let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+            let type = unlocked[0];
+            for (let k = 0; k < unlocked.length; k++) { r -= weights[k]; if (r <= 0) { type = unlocked[k]; break; } }
+            const spot = this.randomArenaSpot(6) || this.randomArenaSpot(3);
+            if (!spot) continue;
+            const speed = Math.min(type.speed * 1.9, type.speed + n * tune.speedPerWave);
+            this.enemies.push({
+                x: spot.x, y: spot.y, homeX: spot.x, homeY: spot.y,
+                speed, alive: true, arena: true,
+                texKey: type.texKey, name: type.name, hp: type.hp, dmg: type.dmg, pts: type.pts, radical: !!type.radical,
+                reaction: ''
+            });
+        }
+
+        A.gas = [];
+        const gasCount = Math.min(tune.maxGas, Math.max(0, n - 1));
+        for (let i = 0; i < gasCount; i++) {
+            const spot = this.randomArenaSpot(5);
+            if (!spot) continue;
+            const ang = Math.random() * Math.PI * 2;
+            const sp = tune.gasSpeed + n * 3;
+            A.gas.push({ x: spot.x, y: spot.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, phase: Math.random() * 6 });
+        }
+
+        this.spawnAntioxidant();
+        A.oxTimer = tune.antioxidantEvery;
+        A.state = 'fighting';
+        this.playSound(220, 200, 'sawtooth', 0.06);
+        setTimeout(() => this.playSound(330, 260, 'sawtooth', 0.06), 160);
+        this.showTemporaryMessage(this.arenaText.waveIncoming(n), '#ff6b6b');
+    }
+
+    spawnAntioxidant() {
+        if (this.items.filter(it => it.type === 'antioxidant').length >= 2) return;
+        const spot = this.randomArenaSpot(3);
+        if (spot) this.items.push({ mapX: spot.mx, mapY: spot.my, type: 'antioxidant', value: this.arenaTuning.antioxidantHeal });
+    }
+
+    collectAntioxidant() {
+        const A = this.arena;
+        const tune = this.arenaTuning;
+        this.player.health = Math.min(this.player.maxHealth, this.player.health + tune.antioxidantHeal);
+        A.boost = tune.boostSeconds;
+        // Antioxidants donate an electron and calm nearby free radicals instantly
+        let calmed = 0;
+        for (const e of this.enemies) {
+            if (e.arena && e.alive && e.radical && Math.hypot(e.x - this.player.x, e.y - this.player.y) < 3.5 * this.TILE_SIZE) {
+                e.alive = false;
+                calmed++;
+                this.score += e.pts;
+                A.kills++;
+            }
+        }
+        this.healFlash = 0.7;
+        this.setFaceMood('grin', 1.6);
+        this.playSound(784, 120, 'sine');
+        setTimeout(() => this.playSound(1047, 120, 'sine'), 90);
+        setTimeout(() => this.playSound(1319, 200, 'sine'), 180);
+        this.showTemporaryMessage(this.arenaText.antioxidant(calmed), '#fb923c');
+    }
+
+    zapArenaEnemy(enemy) {
+        const A = this.arena;
+        enemy.hp -= 1;
+        if (enemy.hp > 0) {
+            this.playSound(500, 70, 'square', 0.05);
+            return;
+        }
+        enemy.alive = false;
+        const pts = enemy.pts + A.wave * 10;
+        this.score += pts;
+        A.kills++;
+        this.healFlash = 0.2;
+        this.setFaceMood('grin', 1.0);
+        this.playSound(660, 100, 'sine');
+        setTimeout(() => this.playSound(990, 140, 'triangle'), 70);
+        this.showTemporaryMessage(this.arenaText.kill(pts), '#38bdf8');
+    }
+
+    updateArena(dt) {
+        const A = this.arena;
+        if (!A || !A.found) return;
+        const tune = this.arenaTuning;
+        const inside = this.isInArena();
+
+        if (A.boost > 0) A.boost = Math.max(0, A.boost - dt);
+        if (A.gasTick > 0) A.gasTick = Math.max(0, A.gasTick - dt);
+
+        // Gas clouds drift and bounce off walls; standing in one hurts a little at a time
+        for (const g of A.gas) {
+            const nx = g.x + g.vx * dt;
+            const ny = g.y + g.vy * dt;
+            if (this.checkGridCollision(nx, g.y, 20) || nx > A.edgeX - 40) g.vx = -g.vx; else g.x = nx;
+            if (this.checkGridCollision(g.x, ny, 20)) g.vy = -g.vy; else g.y = ny;
+            if (inside && A.gasTick <= 0 && Math.hypot(g.x - this.player.x, g.y - this.player.y) < 46) {
+                A.gasTick = 0.6;
+                if (!this.godMode) {
+                    this.player.health = Math.max(0, this.player.health - tune.gasDamage);
+                    this.damageFlash = 0.45;
+                    this.setFaceMood('ouch', 0.8);
+                    this.playSound(140, 120, 'sawtooth', 0.05);
+                    if (!this.gasWarned) {
+                        this.gasWarned = true;
+                        this.showTemporaryMessage(this.arenaText.gasHit, '#bef264');
+                    }
+                    this.handleHealthDepleted();
+                    if (!this.arena || this.arena.state === 'idle') return;
+                }
+            }
+        }
+
+        if (!inside) return; // Waves only run while the player is inside
+
+        if (A.state === 'idle') {
+            A.entryHealth = this.player.health;
+            A.wave = 1;
+            A.state = 'intermission';
+            A.timer = 2.5;
+            this.showTemporaryMessage(this.arenaText.welcome, '#ffd700');
+        } else if (A.state === 'intermission') {
+            A.timer -= dt;
+            if (A.timer <= 0) this.spawnArenaWave();
+        } else if (A.state === 'fighting') {
+            A.oxTimer -= dt;
+            if (A.oxTimer <= 0) {
+                A.oxTimer = tune.antioxidantEvery;
+                this.spawnAntioxidant();
+            }
+            if (!this.enemies.some(e => e.arena && e.alive)) {
+                const bonus = A.wave * 100;
+                this.score += bonus;
+                A.best = Math.max(A.best, A.wave);
+                this.player.health = Math.min(this.player.maxHealth, this.player.health + tune.healPerWave);
+                this.enemies = this.enemies.filter(e => !e.arena);
+                A.gas = [];
+                this.healFlash = 0.5;
+                this.playSound(523, 140, 'triangle');
+                setTimeout(() => this.playSound(659, 140, 'triangle'), 120);
+                setTimeout(() => this.playSound(784, 240, 'triangle'), 240);
+                this.showTemporaryMessage(this.arenaText.waveCleared(A.wave, bonus), '#00ff88');
+                A.wave++;
+                A.state = 'intermission';
+                A.timer = 4;
+            }
+        }
+    }
+
+    arenaDefeat() {
+        const A = this.arena;
+        const reached = A.wave;
+        this.enemies = this.enemies.filter(e => !e.arena);
+        this.items = this.items.filter(it => it.type !== 'antioxidant');
+        A.gas = [];
+        A.state = 'idle';
+        A.boost = 0;
+        this.player.health = Math.max(A.entryHealth, this.arenaTuning.defeatHealthFloor);
+        this.player.x = A.spawnX;
+        this.player.y = A.spawnY;
+        this.player.angle = 0;
+        this.player.elevation = 0;
+        this.triggerScreenMelt('#3b0a0a');
+        this.setFaceMood('ouch', 2.0);
+        this.playSound(220, 300, 'sawtooth', 0.07);
+        setTimeout(() => this.playSound(110, 500, 'sawtooth', 0.07), 200);
+        this.showTemporaryMessage(this.arenaText.defeat(reached, A.best), '#ff6b6b');
+    }
+
+    renderArenaBanner(cx) {
+        const A = this.arena;
+        if (!A || !this.isInArena() || this.currentPuzzle) return;
+        const left = this.enemies.filter(e => e.arena && e.alive).length;
+        let line = `${this.arenaText.name}  •  WAVE ${Math.max(1, A.wave)}`;
+        if (A.state === 'fighting') line += `  •  ${left} LEFT`;
+        else if (A.state === 'intermission') line += `  •  NEXT WAVE IN ${Math.max(1, Math.ceil(A.timer))}`;
+        line += `  •  BEST ${A.best}`;
+        const ctx = this.ctx;
+        ctx.font = 'bold 14px Courier New, monospace';
+        const w = ctx.measureText(line).width + 28;
+        const y = 112; // below the pop-up messages at the top of the screen
+        ctx.fillStyle = 'rgba(40, 6, 6, 0.82)';
+        ctx.fillRect(cx - w / 2, y, w, 28);
+        ctx.strokeStyle = '#ff6b6b';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx - w / 2, y, w, 28);
+        ctx.fillStyle = '#ffe4e6';
+        ctx.textAlign = 'center';
+        ctx.fillText(line, cx, y + 19);
+        if (A.boost > 0) {
+            const bw = 220;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+            ctx.fillRect(cx - bw / 2, y + 32, bw, 18);
+            ctx.fillStyle = '#fb923c';
+            ctx.fillRect(cx - bw / 2, y + 32, bw * (A.boost / this.arenaTuning.boostSeconds), 18);
+            ctx.fillStyle = '#1c0a00';
+            ctx.font = 'bold 12px Courier New, monospace';
+            ctx.fillText(this.arenaText.boostLabel, cx, y + 45);
+        }
+        ctx.textAlign = 'left';
     }
 
     // ==================== PUZZLES & QUIZZES ====================
@@ -2396,7 +2842,7 @@ class DoomChemistryGame {
                     const door = this.doors.find(d => d.mapX === mapX && d.mapY === mapY);
                     if (door && (door.locked || door.openProgress < 0.98)) {
                         hitSolid = true;
-                        wallType = 3;
+                        wallType = door.secret ? 2 : 3;
                         doorSlide = door.openProgress;
                     }
                 }
@@ -2446,7 +2892,7 @@ class DoomChemistryGame {
                         pixelZ[y * w + x] = dist;
                     }
                     // If a door is sliding open, continue casting behind the open gap below it!
-                    if (wallType === 3 && doorSlide > 0.02) {
+                    if (cell === 2 && doorSlide > 0.02) {
                         yTop = Math.max(yTop, drawEnd + 1);
                     } else {
                         yTop = yBot + 1;
@@ -2543,7 +2989,8 @@ class DoomChemistryGame {
                 y: sy,
                 z: this.getTileElevation(item.mapX, item.mapY) + 0.08 + itemFloat,
                 distSq,
-                tex: item.type === 'health' ? this.textureData.healthPack : this.textureData.keyCard,
+                tex: item.type === 'health' ? this.textureData.healthPack
+                    : item.type === 'antioxidant' ? this.textureData.antioxidant : this.textureData.keyCard,
                 scale: 0.44
             });
         }
@@ -2563,6 +3010,22 @@ class DoomChemistryGame {
                 tex: this.textureData[enemy.texKey] || this.textureData.acidSlime,
                 scale: 0.66
             });
+        }
+
+        // Drifting arena gas clouds
+        if (this.arena) {
+            for (const g of this.arena.gas) {
+                const sx = g.x / this.TILE_SIZE;
+                const sy = g.y / this.TILE_SIZE;
+                sprites.push({
+                    x: sx,
+                    y: sy,
+                    z: 0.02 + Math.sin(performance.now() * 0.003 + g.phase) * 0.05,
+                    distSq: (sx - posX) ** 2 + (sy - posY) ** 2,
+                    tex: this.textureData.gasCloud,
+                    scale: 0.95
+                });
+            }
         }
 
         // Escape Teleporter Pad (when Floor 1 is cleared in 2-Floor mode)
@@ -2674,6 +3137,9 @@ class DoomChemistryGame {
             if (this.hoveredTarget.kind === 'station') {
                 promptText = `${actionPrefix} ${this.hoveredTarget.obj.name}`;
                 subText = `Chemistry Station #${this.hoveredTarget.obj.puzzleId}`;
+            } else if (this.hoveredTarget.kind === 'secret') {
+                promptText = `${this.isTouchDevice ? 'Tap PUSH:' : '[E]'} ${this.arenaText.pushPrompt}`;
+                subText = this.arenaText.pushSub;
             } else if (this.hoveredTarget.kind === 'door') {
                 const door = this.hoveredTarget.obj;
                 promptText = this.player.keys > 0
@@ -2708,6 +3174,8 @@ class DoomChemistryGame {
             this.ctx.fillText(subText, cx, by + 41);
             this.ctx.textAlign = 'left';
         }
+
+        this.renderArenaBanner(cx);
 
         // Subtle pointer-lock / touch hint at top
         if (!this.mouseLocked && !this.currentPuzzle && !this.gameWon && !this.gameOver) {
@@ -2875,21 +3343,31 @@ class DoomChemistryGame {
     }
 
     renderMinimap() {
-        const maxDim = Math.max(this.MAP_WIDTH, this.MAP_HEIGHT);
+        // With the secret arena the map is two halves side by side; only draw the half the player is in
+        const off = this.mapOffsetX;
+        const viewX0 = off && this.isInArena() ? 0 : off;
+        const viewW = off ? (viewX0 === 0 ? off : this.MAP_WIDTH - off) : this.MAP_WIDTH;
+        const maxDim = Math.max(viewW, this.MAP_HEIGHT);
         const tileSize = Math.max(5, Math.floor(170 / maxDim));
-        const mapW = this.MAP_WIDTH * tileSize;
+        const mapW = viewW * tileSize;
         const mapH = this.MAP_HEIGHT * tileSize;
-        const minimapX = this.canvas.width - mapW - 14;
+        const minimapX = this.canvas.width - mapW - 14 - viewX0 * tileSize;
         const minimapY = 14;
 
         this.ctx.fillStyle = 'rgba(8, 14, 18, 0.85)';
-        this.ctx.fillRect(minimapX - 4, minimapY - 4, mapW + 8, mapH + 22);
+        const boxX = minimapX + viewX0 * tileSize;
+        this.ctx.fillRect(boxX - 4, minimapY - 4, mapW + 8, mapH + 22);
         this.ctx.strokeStyle = '#00ff88';
         this.ctx.lineWidth = 1.5;
-        this.ctx.strokeRect(minimapX - 4, minimapY - 4, mapW + 8, mapH + 22);
+        this.ctx.strokeRect(boxX - 4, minimapY - 4, mapW + 8, mapH + 22);
+        const inView = mx => mx >= viewX0 && mx < viewX0 + viewW;
+        this.ctx.save();
+        this.ctx.beginPath();
+        this.ctx.rect(boxX, minimapY, mapW, mapH);
+        this.ctx.clip();
 
         for (let y = 0; y < this.MAP_HEIGHT; y++) {
-            for (let x = 0; x < this.MAP_WIDTH; x++) {
+            for (let x = viewX0; x < viewX0 + viewW; x++) {
                 const tx = minimapX + x * tileSize;
                 const ty = minimapY + y * tileSize;
                 const cell = this.map[y][x];
@@ -2899,7 +3377,8 @@ class DoomChemistryGame {
                     this.ctx.fillRect(tx, ty, tileSize, tileSize);
                 } else if (cell === 2) {
                     const door = this.doors.find(d => d.mapX === x && d.mapY === y);
-                    this.ctx.fillStyle = (door && door.locked) ? '#ef4444' : '#22c55e';
+                    this.ctx.fillStyle = (door && door.secret && door.locked) ? '#475569'
+                        : (door && door.locked) ? '#ef4444' : '#22c55e';
                     this.ctx.fillRect(tx, ty, tileSize, tileSize);
                 } else {
                     const fType = (this.floorMap[y] && this.floorMap[y][x]) || 0;
@@ -2922,12 +3401,23 @@ class DoomChemistryGame {
 
         // Items
         for (const item of this.items) {
+            if (!inView(item.mapX)) continue;
             const ix = minimapX + (item.mapX + 0.5) * tileSize;
             const iy = minimapY + (item.mapY + 0.5) * tileSize;
-            this.ctx.fillStyle = item.type === 'health' ? '#f87171' : '#facc15';
+            this.ctx.fillStyle = item.type === 'health' ? '#f87171' : item.type === 'antioxidant' ? '#fb923c' : '#facc15';
             this.ctx.beginPath();
             this.ctx.arc(ix, iy, 3, 0, Math.PI * 2);
             this.ctx.fill();
+        }
+
+        // Gas clouds on minimap
+        if (this.arena) {
+            for (const g of this.arena.gas) {
+                this.ctx.fillStyle = 'rgba(190, 242, 100, 0.55)';
+                this.ctx.beginPath();
+                this.ctx.arc(minimapX + (g.x / this.TILE_SIZE) * tileSize, minimapY + (g.y / this.TILE_SIZE) * tileSize, tileSize * 0.75, 0, Math.PI * 2);
+                this.ctx.fill();
+            }
         }
 
         // Rogue molecules on minimap
@@ -2951,6 +3441,8 @@ class DoomChemistryGame {
             this.ctx.fill();
         }
 
+        this.ctx.restore();
+
         // Player dot + facing ray
         const px = minimapX + (this.player.x / this.TILE_SIZE) * tileSize;
         const py = minimapY + (this.player.y / this.TILE_SIZE) * tileSize;
@@ -2970,7 +3462,7 @@ class DoomChemistryGame {
         // Legend
         this.ctx.font = '10px Courier New, monospace';
         this.ctx.fillStyle = '#94a3b8';
-        this.ctx.fillText('■ Lab  ■ Door  ■ Quiz', minimapX, minimapY + mapH + 14);
+        this.ctx.fillText(viewX0 === 0 && off ? ARENA_TEXT.minimapLegend : '■ Lab  ■ Door  ■ Quiz', boxX, minimapY + mapH + 14);
     }
 
     hasLineOfSight(x1, y1, x2, y2) {
@@ -3155,6 +3647,7 @@ class DoomChemistryGame {
                 <p>${LabIcons.svg('timer')} Time: <span style="color:#4ecdc4">${timeStr}</span></p>
                 <p>${LabIcons.svg('dna')} Puzzles Solved: <span style="color:#00ff88">${this.puzzlesSolved}/${this.totalPuzzles}</span></p>
                 <p>${LabIcons.svg('heart')} Health Remaining: <span style="color:#00ff88">${this.player.health}%</span></p>
+                ${this.arena && this.arena.found ? `<p>${LabIcons.svg('biohazard')} Secret Reactor Best: <span style="color:#ff6b6b">Wave ${this.arena.best}</span></p>` : ''}
                 <p class="end-grade">${gradeIcon} Grade: <span>${grade}</span> ${gradeIcon}</p>
             </div>
             <button id="restartGame" class="primary-btn">${LabIcons.svg('flask')} Play Again</button>
