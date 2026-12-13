@@ -316,6 +316,7 @@ class DoomChemistryGame {
         this.frameImageData = this.renderCtx.createImageData(this.RENDER_WIDTH, this.RENDER_HEIGHT);
         this.framePixels = this.frameImageData.data;
         this.zBuffer = new Float32Array(this.RENDER_WIDTH);
+        this.pixelZ = new Float32Array(this.RENDER_WIDTH * this.RENDER_HEIGHT);
     }
 
     // ==================== PROCEDURAL TEXTURES ====================
@@ -329,6 +330,7 @@ class DoomChemistryGame {
             catwalkFloor: () => this.createCatwalkFloorTexture(),
             rampFloor: () => this.createRampFloorTexture(),
             cryoFloor: () => this.createCryoFloorTexture(),
+            stepRiser: () => this.createStepRiserTexture(),
             ceiling: () => this.createCeilingTexture(),
             computer: () => this.createComputerTexture(false),
             computerSolved: () => this.createComputerTexture(true),
@@ -560,6 +562,37 @@ class DoomChemistryGame {
         ctx.strokeRect(s / 2, s / 2, s / 2, s / 2);
         ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
         ctx.fillRect(6, 6, 10, 10);
+        return canvas;
+    }
+
+    // Classic DOOM lowtexture step/riser wall for solid elevation changes
+    createStepRiserTexture() {
+        const s = this.TEXTURE_SIZE;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = s;
+        const ctx = canvas.getContext('2d');
+
+        // Dark bolted steel riser face
+        const grad = ctx.createLinearGradient(0, 0, 0, s);
+        grad.addColorStop(0, '#64748b');
+        grad.addColorStop(0.25, '#475569');
+        grad.addColorStop(1, '#1e293b');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, s, s);
+
+        // Top hazard safety lip (yellow/black stripes)
+        for (let x = 0; x < s; x += 12) {
+            ctx.fillStyle = (x / 12) % 2 === 0 ? '#eab308' : '#111827';
+            ctx.fillRect(x, 0, 6, 8);
+        }
+
+        // Steel ribs & rivets
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(0, 10, s, 4);
+        ctx.fillRect(0, s - 8, s, 6);
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(1, 1, s - 2, s - 2);
         return canvas;
     }
 
@@ -873,7 +906,9 @@ class DoomChemistryGame {
         if (!this.floorMap || !this.floorMap[my]) return 0;
         const f = this.floorMap[my][mx] || 0;
         if (f === 1) return 0.78;  // Elevated Upper Mezzanine / Skybridge
-        if (f === 2) return 0.39;  // Ramp / Stairs
+        if (f === 2) return 0.52;  // Upper Step
+        if (f === 4) return 0.26;  // Lower Step
+        if (f === 5) return -0.16; // Cryo Step Down
         if (f === 3) return -0.32; // Sunken Cryo-Containment Bay
         return 0;                  // Main Atrium Floor
     }
@@ -938,11 +973,15 @@ class DoomChemistryGame {
         setWall(9, 13, 2);
         setWall(15, 13, 2);
 
-        // Elevated Central Mezzanine Deck (cols 11..13, rows 9..12) + West/East Ramps
+        // Elevated Central Mezzanine Deck (cols 11..13, rows 9..12) + 2-step DOOM staircases West & East
         for (let y = 9; y <= 12; y++) {
             for (let x = 11; x <= 13; x++) this.floorMap[y][x] = 1;
         }
+        // West staircase (col 9 = +0.26, col 10 = +0.52 -> col 11 = +0.78)
+        this.floorMap[10][9] = 4; this.floorMap[11][9] = 4;
         this.floorMap[10][10] = 2; this.floorMap[11][10] = 2;
+        // East staircase (col 15 = +0.26, col 14 = +0.52 -> col 13 = +0.78)
+        this.floorMap[10][15] = 4; this.floorMap[11][15] = 4;
         this.floorMap[10][14] = 2; this.floorMap[11][14] = 2;
 
         // 3. North Sunken Cryo-Containment Bay (cols 6..18, rows 1..5)
@@ -952,16 +991,19 @@ class DoomChemistryGame {
         for (let y = 1; y <= 4; y++) {
             for (let x = 6; x <= 18; x++) this.floorMap[y][x] = 3;
         }
-        for (let x = 10; x <= 14; x++) this.floorMap[5][x] = 2; // Wide ramp down into Cryo Bay
+        for (let x = 10; x <= 14; x++) this.floorMap[5][x] = 5; // Wide step down (-0.16 -> -0.32)
 
-        // 4. South Upper Skybridge & Overlook (cols 6..18, rows 16..20)
+        // 4. South Upper Skybridge & Overlook (cols 6..18, rows 17..20)
         for (let x = 6; x <= 18; x++) {
-            if (x !== 8 && x !== 9 && x !== 15 && x !== 16) setWall(x, 16, 1); // Two wide ramp entrances!
+            if (x !== 8 && x !== 9 && x !== 15 && x !== 16) setWall(x, 16, 1); // Two wide staircase entrances!
         }
         for (let y = 17; y <= 20; y++) {
             for (let x = 6; x <= 18; x++) this.floorMap[y][x] = 1;
         }
+        // 2-step DOOM staircases climbing up to South Skybridge
+        this.floorMap[15][8] = 4; this.floorMap[15][9] = 4;
         this.floorMap[16][8] = 2; this.floorMap[16][9] = 2;
+        this.floorMap[15][15] = 4; this.floorMap[15][16] = 4;
         this.floorMap[16][15] = 2; this.floorMap[16][16] = 2;
 
         // 5. East Wing divider wall (col 19) with two grand Blast Doors
@@ -972,10 +1014,11 @@ class DoomChemistryGame {
         // Refinery pillars (large open east hall)
         setWall(23, 4, 2);
         setWall(23, 10, 2);
-        // Elevated platform inside East Refinery
+        // Elevated platform inside East Refinery + 2-step staircase
         for (let y = 6; y <= 8; y++) {
             for (let x = 23; x <= 25; x++) this.floorMap[y][x] = 1;
         }
+        this.floorMap[7][21] = 4;
         this.floorMap[7][22] = 2;
 
         // Open doorways in col 19 for our Blast Doors
@@ -1808,10 +1851,14 @@ class DoomChemistryGame {
             const dy = (sin * forward + cos * strafe) * speed * dt;
 
             const radius = 14;
-            if (!this.checkGridCollision(this.player.x + dx, this.player.y, radius)) {
+            const curElev = this.getTileElevation(
+                Math.floor(this.player.x / this.TILE_SIZE),
+                Math.floor(this.player.y / this.TILE_SIZE)
+            );
+            if (!this.checkGridCollision(this.player.x + dx, this.player.y, radius, curElev)) {
                 this.player.x += dx;
             }
-            if (!this.checkGridCollision(this.player.x, this.player.y + dy, radius)) {
+            if (!this.checkGridCollision(this.player.x, this.player.y + dy, radius, curElev)) {
                 this.player.y += dy;
             }
 
@@ -1829,7 +1876,7 @@ class DoomChemistryGame {
         this.player.elevation += (targetElev - this.player.elevation) * Math.min(1, dt * 8);
     }
 
-    checkGridCollision(x, y, radius) {
+    checkGridCollision(x, y, radius, currentElev = null) {
         const points = [
             [x - radius, y - radius],
             [x + radius, y - radius],
@@ -1851,6 +1898,14 @@ class DoomChemistryGame {
             if (cell === 2) {
                 const door = this.doors.find(d => d.mapX === mapX && d.mapY === mapY);
                 if (door && (door.locked || door.openProgress < 0.7)) {
+                    return true;
+                }
+            }
+
+            // DOOM MAXSTEPHEIGHT check (inspired by p_map.c): can drop off ledges, must use stairs to climb!
+            if (currentElev !== null) {
+                const tileElev = this.getTileElevation(mapX, mapY);
+                if (tileElev - currentElev > 0.36) {
                     return true;
                 }
             }
@@ -2155,12 +2210,17 @@ class DoomChemistryGame {
         this.renderMinimap();
     }
 
+    // True DOOM 2.5D Multi-Elevation Renderer (inspired by r_segs.c & r_plane.c)
+    // Uses per-column ceilingclip/floorclip + solid lowtexture step risers + per-pixel Z-buffer
     render3DView() {
         const w = this.RENDER_WIDTH;
         const h = this.RENDER_HEIGHT;
         const pixels = this.framePixels;
+        const pixelZ = this.pixelZ;
         const texSize = this.TEXTURE_SIZE;
         const texMask = texSize - 1;
+
+        pixelZ.fill(this.MAX_DEPTH + 1);
 
         const posX = this.player.x / this.TILE_SIZE;
         const posY = this.player.y / this.TILE_SIZE;
@@ -2169,85 +2229,36 @@ class DoomChemistryGame {
         const planeX = -dirY * this.PLANE_LEN;
         const planeY = dirX * this.PLANE_LEN;
 
-        // Vertical projection scale so 1x1 tiles have square aspect ratio
         const projScale = w / (2 * this.PLANE_LEN);
         const bobOffset = Math.sin(this.player.bobPhase) * 3.5 * this.player.bobAmount;
         const horizonY = Math.floor(h / 2 + bobOffset);
         const eyeZ = Math.max(0.2, Math.min(this.CEILING_Z - 0.35, 0.55 + this.player.elevation));
         const ceilHeightAboveEye = this.CEILING_Z - eyeZ;
+        const labLightPulse = 0.96 + Math.sin(performance.now() * 0.0035) * 0.04;
 
         const floorTexList = [
-            this.textureData.labFloor,
-            this.textureData.catwalkFloor,
-            this.textureData.rampFloor,
-            this.textureData.cryoFloor
+            this.textureData.labFloor,     // 0: Main Atrium
+            this.textureData.catwalkFloor, // 1: Upper Deck / Skybridge
+            this.textureData.rampFloor,    // 2: Upper Step
+            this.textureData.cryoFloor,    // 3: Sunken Cryo Bay
+            this.textureData.rampFloor,    // 4: Lower Step
+            this.textureData.rampFloor     // 5: Cryo Step Down
         ];
         const ceilTex = this.textureData.ceiling;
+        const riserTex = this.textureData.stepRiser;
 
-        const rayDirX0 = dirX - planeX;
-        const rayDirY0 = dirY - planeY;
-        const rayDirX1 = dirX + planeX;
-        const rayDirY1 = dirY + planeY;
+        const startMapX = Math.floor(posX);
+        const startMapY = Math.floor(posY);
+        const startFloorType = (this.floorMap[startMapY] && this.floorMap[startMapY][startMapX]) || 0;
+        const startFloorZ = this.getTileElevation(startMapX, startMapY);
 
-        // 1. FLOOR & CEILING CASTING (supports high vaulted ceilings + multi-zone floor textures)
-        const labLightPulse = 0.96 + Math.sin(performance.now() * 0.0035) * 0.04;
-        for (let y = 0; y < h; y++) {
-            const isFloor = y >= horizonY;
-            const p = isFloor ? (y - horizonY) : (horizonY - y);
-
-            if (p === 0) {
-                const rowOff = y * w * 4;
-                for (let x = 0; x < w; x++) {
-                    const idx = rowOff + x * 4;
-                    pixels[idx] = 16;
-                    pixels[idx + 1] = 20;
-                    pixels[idx + 2] = 24;
-                    pixels[idx + 3] = 255;
-                }
-                continue;
-            }
-
-            const rowDistance = ((isFloor ? eyeZ : ceilHeightAboveEye) * projScale) / p;
-            const shade = Math.max(0.16, Math.min(1.0, (1.0 - rowDistance / this.MAX_DEPTH) * labLightPulse));
-            const floorStepX = (rowDistance * (rayDirX1 - rayDirX0)) / w;
-            const floorStepY = (rowDistance * (rayDirY1 - rayDirY0)) / w;
-            let floorX = posX + rowDistance * rayDirX0;
-            let floorY = posY + rowDistance * rayDirY0;
-
-            const rowOff = y * w * 4;
-
-            for (let x = 0; x < w; x++) {
-                const tx = Math.floor(floorX * texSize) & texMask;
-                const ty = Math.floor(floorY * texSize) & texMask;
-                const tIdx = (ty * texSize + tx) * 4;
-                const pIdx = rowOff + x * 4;
-
-                let tex = ceilTex;
-                if (isFloor) {
-                    const fmx = Math.floor(floorX);
-                    const fmy = Math.floor(floorY);
-                    const fType = (this.floorMap[fmy] && this.floorMap[fmy][fmx]) || 0;
-                    tex = floorTexList[fType] || floorTexList[0];
-                }
-
-                pixels[pIdx] = tex[tIdx] * shade;
-                pixels[pIdx + 1] = tex[tIdx + 1] * shade;
-                pixels[pIdx + 2] = tex[tIdx + 2] * shade;
-                pixels[pIdx + 3] = 255;
-
-                floorX += floorStepX;
-                floorY += floorStepY;
-            }
-        }
-
-        // 2. WALL RAYCASTING (DDA)
         for (let x = 0; x < w; x++) {
             const cameraX = (2 * x) / w - 1;
             const rayDirX = dirX + planeX * cameraX;
             const rayDirY = dirY + planeY * cameraX;
 
-            let mapX = Math.floor(posX);
-            let mapY = Math.floor(posY);
+            let mapX = startMapX;
+            let mapY = startMapY;
 
             const deltaDistX = rayDirX === 0 ? 1e30 : Math.abs(1 / rayDirX);
             const deltaDistY = rayDirY === 0 ? 1e30 : Math.abs(1 / rayDirY);
@@ -2268,14 +2279,18 @@ class DoomChemistryGame {
                 sideDistY = (mapY + 1.0 - posY) * deltaDistY;
             }
 
-            let hit = false;
-            let side = 0;
-            let wallType = 1;
-            let doorSlide = 0;
-            let steps = 0;
+            // DOOM r_segs.c / r_plane.c style vertical clipping window
+            let yTop = 0;
+            let yBot = h - 1;
+            let prevDist = 0;
+            let prevFloorZ = startFloorZ;
+            let prevFloorType = startFloorType;
+            this.zBuffer[x] = this.MAX_DEPTH;
 
-            while (!hit && steps < 48) {
+            let steps = 0;
+            while (yTop <= yBot && steps < 52) {
                 steps++;
+                let side = 0;
                 if (sideDistX < sideDistY) {
                     sideDistX += deltaDistX;
                     mapX += stepX;
@@ -2286,74 +2301,181 @@ class DoomChemistryGame {
                     side = 1;
                 }
 
-                if (mapX < 0 || mapX >= this.MAP_WIDTH || mapY < 0 || mapY >= this.MAP_HEIGHT) {
-                    hit = true;
-                    wallType = 1;
-                    break;
+                const dist = Math.max(0.05, side === 0 ? (sideDistX - deltaDistX) : (sideDistY - deltaDistY));
+                if (dist > this.MAX_DEPTH) break;
+
+                // 1. Draw SOLID FLOOR SPAN of the sector we just traversed (at actual height prevFloorZ!)
+                const eyeAboveFloor = eyeZ - prevFloorZ;
+                if (eyeAboveFloor > 0.01) {
+                    const yFar = Math.floor(horizonY + (eyeAboveFloor * projScale) / dist);
+                    const spanStart = Math.max(yTop, Math.max(horizonY + 1, yFar));
+                    const spanEnd = yBot;
+                    const fTex = floorTexList[prevFloorType] || floorTexList[0];
+
+                    for (let y = spanStart; y <= spanEnd; y++) {
+                        const rowDist = (eyeAboveFloor * projScale) / (y - horizonY);
+                        const fx = posX + rowDist * rayDirX;
+                        const fy = posY + rowDist * rayDirY;
+                        const tx = Math.floor(fx * texSize) & texMask;
+                        const ty = Math.floor(fy * texSize) & texMask;
+                        const tIdx = (ty * texSize + tx) * 4;
+                        const shade = Math.max(0.16, Math.min(1.0, (1.0 - rowDist / this.MAX_DEPTH) * labLightPulse));
+                        const pIdx = (y * w + x) * 4;
+
+                        pixels[pIdx] = fTex[tIdx] * shade;
+                        pixels[pIdx + 1] = fTex[tIdx + 1] * shade;
+                        pixels[pIdx + 2] = fTex[tIdx + 2] * shade;
+                        pixels[pIdx + 3] = 255;
+                        pixelZ[y * w + x] = rowDist;
+                    }
+                    if (yFar - 1 < yBot) yBot = Math.max(yTop - 1, yFar - 1);
                 }
 
-                const cell = this.map[mapY][mapX];
+                // 2. Draw SOLID CEILING SPAN of the sector we just traversed (at CEILING_Z)
+                const yCeilFar = Math.floor(horizonY - (ceilHeightAboveEye * projScale) / dist);
+                const ceilStart = yTop;
+                const ceilEnd = Math.min(yBot, Math.min(horizonY - 1, yCeilFar));
+                for (let y = ceilStart; y <= ceilEnd; y++) {
+                    const rowDist = (ceilHeightAboveEye * projScale) / (horizonY - y);
+                    const cx = posX + rowDist * rayDirX;
+                    const cy = posY + rowDist * rayDirY;
+                    const tx = Math.floor(cx * texSize) & texMask;
+                    const ty = Math.floor(cy * texSize) & texMask;
+                    const tIdx = (ty * texSize + tx) * 4;
+                    const shade = Math.max(0.16, Math.min(1.0, (1.0 - rowDist / this.MAX_DEPTH) * labLightPulse));
+                    const pIdx = (y * w + x) * 4;
+
+                    pixels[pIdx] = ceilTex[tIdx] * shade;
+                    pixels[pIdx + 1] = ceilTex[tIdx + 1] * shade;
+                    pixels[pIdx + 2] = ceilTex[tIdx + 2] * shade;
+                    pixels[pIdx + 3] = 255;
+                    pixelZ[y * w + x] = rowDist;
+                }
+                if (yCeilFar + 1 > yTop) yTop = Math.min(yBot + 1, yCeilFar + 1);
+
+                if (yTop > yBot) break;
+
+                // 3. Check boundary hit: Out of bounds, Wall, Door, or Elevation Step Riser!
+                const outOfBounds = mapX < 0 || mapX >= this.MAP_WIDTH || mapY < 0 || mapY >= this.MAP_HEIGHT;
+                const cell = outOfBounds ? 1 : this.map[mapY][mapX];
+
+                let hitSolid = false;
+                let wallType = 1;
+                let doorSlide = 0;
+
                 if (cell === 1) {
-                    hit = true;
-                    wallType = (this.wallTypes[mapY] && this.wallTypes[mapY][mapX]) || 1;
+                    hitSolid = true;
+                    wallType = (!outOfBounds && this.wallTypes[mapY] && this.wallTypes[mapY][mapX]) || 1;
                 } else if (cell === 2) {
                     const door = this.doors.find(d => d.mapX === mapX && d.mapY === mapY);
                     if (door && (door.locked || door.openProgress < 0.98)) {
-                        hit = true;
+                        hitSolid = true;
                         wallType = 3;
                         doorSlide = door.openProgress;
                     }
                 }
+
+                // Compute horizontal texture coordinate for walls or step risers
+                let wallX = side === 0 ? (posY + dist * rayDirY) : (posX + dist * rayDirX);
+                wallX -= Math.floor(wallX);
+                let texX = Math.floor(wallX * texSize);
+                if ((side === 0 && rayDirX > 0) || (side === 1 && rayDirY < 0)) {
+                    texX = texSize - texX - 1;
+                }
+                texX &= texMask;
+
+                const fog = Math.max(0.18, Math.min(1.0, 1.0 - dist / this.MAX_DEPTH));
+                const sideShade = side === 1 ? 0.78 : 1.0;
+                const shade = fog * sideShade;
+
+                if (hitSolid) {
+                    this.zBuffer[x] = dist;
+                    const rawStart = Math.floor(horizonY - (ceilHeightAboveEye * projScale) / dist);
+                    const rawBottom = Math.floor(horizonY + ((eyeZ - prevFloorZ) * projScale) / dist);
+                    const wallSpan = Math.max(1, rawBottom - rawStart);
+                    const slidePixels = Math.floor(wallSpan * doorSlide);
+                    const rawEnd = rawBottom - slidePixels;
+
+                    const drawStart = Math.max(yTop, rawStart);
+                    const drawEnd = Math.min(yBot, rawEnd);
+
+                    const tex = wallType === 3
+                        ? this.textureData.door
+                        : (wallType === 2 ? this.textureData.brick : this.textureData.labWall);
+
+                    const vRepeat = wallType === 3 ? 1.0 : (this.CEILING_Z - prevFloorZ);
+                    const step = (texSize * vRepeat) / wallSpan;
+                    let texPos = (drawStart - rawStart + slidePixels) * step;
+
+                    for (let y = drawStart; y <= drawEnd; y++) {
+                        const texY = Math.floor(texPos) & texMask;
+                        texPos += step;
+                        const tIdx = (texY * texSize + texX) * 4;
+                        const pIdx = (y * w + x) * 4;
+
+                        pixels[pIdx] = tex[tIdx] * shade;
+                        pixels[pIdx + 1] = tex[tIdx + 1] * shade;
+                        pixels[pIdx + 2] = tex[tIdx + 2] * shade;
+                        pixels[pIdx + 3] = 255;
+                        pixelZ[y * w + x] = dist;
+                    }
+                    // If a door is sliding open, continue casting behind the open gap below it!
+                    if (wallType === 3 && doorSlide > 0.02) {
+                        yTop = Math.max(yTop, drawEnd + 1);
+                    } else {
+                        yTop = yBot + 1;
+                        break;
+                    }
+                }
+
+                // 4. DOOM lowtexture Step Riser when stepping UP to a higher floor elevation!
+                const nextFloorType = (!outOfBounds && this.floorMap[mapY] && this.floorMap[mapY][mapX]) || 0;
+                const nextFloorZ = outOfBounds ? prevFloorZ : this.getTileElevation(mapX, mapY);
+
+                if (nextFloorZ > prevFloorZ + 0.001) {
+                    const riserTop = Math.floor(horizonY + ((eyeZ - nextFloorZ) * projScale) / dist);
+                    const riserBot = Math.floor(horizonY + ((eyeZ - prevFloorZ) * projScale) / dist);
+                    const riserSpan = Math.max(1, riserBot - riserTop);
+
+                    const drawStart = Math.max(yTop, riserTop);
+                    const drawEnd = Math.min(yBot, riserBot);
+
+                    const step = texSize / riserSpan;
+                    let texPos = (drawStart - riserTop) * step;
+
+                    for (let y = drawStart; y <= drawEnd; y++) {
+                        const texY = Math.floor(texPos) & texMask;
+                        texPos += step;
+                        const tIdx = (texY * texSize + texX) * 4;
+                        const pIdx = (y * w + x) * 4;
+
+                        pixels[pIdx] = riserTex[tIdx] * shade;
+                        pixels[pIdx + 1] = riserTex[tIdx + 1] * shade;
+                        pixels[pIdx + 2] = riserTex[tIdx + 2] * shade;
+                        pixels[pIdx + 3] = 255;
+                        pixelZ[y * w + x] = dist;
+                    }
+
+                    // Solidly clip floor below the top of this raised deck!
+                    if (riserTop - 1 < yBot) yBot = Math.max(yTop - 1, riserTop - 1);
+                }
+
+                prevDist = dist;
+                prevFloorZ = nextFloorZ;
+                prevFloorType = nextFloorType;
             }
 
-            const perpWallDist = Math.max(0.05, side === 0 ? (sideDistX - deltaDistX) : (sideDistY - deltaDistY));
-            this.zBuffer[x] = perpWallDist;
-
-            const rawStart = Math.floor(horizonY - (ceilHeightAboveEye * projScale) / perpWallDist);
-            const rawBottom = Math.floor(horizonY + (eyeZ * projScale) / perpWallDist);
-            const wallSpan = Math.max(1, rawBottom - rawStart);
-            const slidePixels = Math.floor(wallSpan * doorSlide);
-            const rawEnd = rawBottom - slidePixels;
-
-            const drawStart = Math.max(0, rawStart);
-            const drawEnd = Math.min(h - 1, rawEnd);
-
-            let wallX = side === 0 ? (posY + perpWallDist * rayDirY) : (posX + perpWallDist * rayDirX);
-            wallX -= Math.floor(wallX);
-
-            let texX = Math.floor(wallX * texSize);
-            if ((side === 0 && rayDirX > 0) || (side === 1 && rayDirY < 0)) {
-                texX = texSize - texX - 1;
-            }
-            texX &= texMask;
-
-            const tex = wallType === 3
-                ? this.textureData.door
-                : (wallType === 2 ? this.textureData.brick : this.textureData.labWall);
-
-            const fog = Math.max(0.18, Math.min(1.0, 1.0 - perpWallDist / this.MAX_DEPTH));
-            const sideShade = side === 1 ? 0.78 : 1.0;
-            const shade = fog * sideShade;
-
-            // Tile texture cleanly up high walls (doors stretch full height)
-            const vRepeat = wallType === 3 ? 1.0 : this.CEILING_Z;
-            const step = (texSize * vRepeat) / wallSpan;
-            let texPos = (drawStart - rawStart + slidePixels) * step;
-
-            for (let y = drawStart; y <= drawEnd; y++) {
-                const texY = Math.floor(texPos) & texMask;
-                texPos += step;
-                const tIdx = (texY * texSize + texX) * 4;
+            // Fill any remaining horizon gap pixels cleanly (dark atmospheric fog)
+            for (let y = yTop; y <= yBot; y++) {
                 const pIdx = (y * w + x) * 4;
-
-                pixels[pIdx] = tex[tIdx] * shade;
-                pixels[pIdx + 1] = tex[tIdx + 1] * shade;
-                pixels[pIdx + 2] = tex[tIdx + 2] * shade;
+                pixels[pIdx] = 16;
+                pixels[pIdx + 1] = 20;
+                pixels[pIdx + 2] = 26;
                 pixels[pIdx + 3] = 255;
             }
         }
 
-        // 3. SPRITE RENDERING (Z-buffered, camera-space matrix transform with multi-floor Z elevation)
+        // 5. SPRITE RENDERING (Z-buffered per pixel against walls, floors, and raised step risers!)
         this.renderSpritesToBuffer(posX, posY, dirX, dirY, planeX, planeY, projScale, horizonY, eyeZ);
 
         // Blit pixel buffer to main canvas
@@ -2461,12 +2583,13 @@ class DoomChemistryGame {
             const tex = sp.tex;
 
             for (let stripe = drawStartX; stripe <= drawEndX; stripe++) {
-                if (transformY >= this.zBuffer[stripe]) continue;
-
                 const texX = Math.floor(((stripe - (-spriteWidth / 2 + spriteScreenX)) * texSize) / spriteWidth);
                 if (texX < 0 || texX >= texSize) continue;
 
                 for (let y = drawStartY; y <= drawEndY; y++) {
+                    // Per-pixel Z-buffer test: clips cleanly behind walls, doors, AND solid raised platforms!
+                    if (transformY >= this.pixelZ[y * w + stripe]) continue;
+
                     const texY = Math.floor(((y - rawTopY) * texSize) / spriteHeight);
                     if (texY < 0 || texY >= texSize) continue;
 
@@ -2747,7 +2870,9 @@ class DoomChemistryGame {
                     this.ctx.fillRect(tx, ty, tileSize, tileSize);
                 } else {
                     const fType = (this.floorMap[y] && this.floorMap[y][x]) || 0;
-                    this.ctx.fillStyle = fType === 1 ? '#3b3322' : fType === 2 ? '#334155' : fType === 3 ? '#102c3d' : '#18222c';
+                    this.ctx.fillStyle = fType === 1 ? '#4a3d24'
+                        : (fType === 2 || fType === 4 || fType === 5) ? '#475569'
+                        : fType === 3 ? '#102c3d' : '#18222c';
                     this.ctx.fillRect(tx, ty, tileSize, tileSize);
                 }
             }
