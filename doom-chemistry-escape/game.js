@@ -5,83 +5,87 @@ class DoomChemistryGame {
             console.error('Game canvas not found! Make sure gameCanvas element exists.');
             return;
         }
-        
+
         this.ctx = this.canvas.getContext('2d');
         if (!this.ctx) {
             console.error('Unable to get 2D context from canvas!');
             return;
         }
-        
-        this.canvas.width = window.innerWidth;
-        this.canvas.height = window.innerHeight;
 
-        // Map grid system (for raycasting)
+        // Map grid system (in tile units; 1 tile = TILE_SIZE world pixels)
         this.TILE_SIZE = 64;
         this.MAP_WIDTH = 12;
         this.MAP_HEIGHT = 9;
         this.map = [];
+        this.wallTypes = [];
 
         // Game state
         this.gameStarted = false;
+        this.gameWon = false;
+        this.gameOver = false;
+        this.isSubmittingAnswer = false;
+        this.instructionsVisible = false;
+
         this.player = {
             x: 1.5 * this.TILE_SIZE,
             y: 1.5 * this.TILE_SIZE,
-            angle: 0,
+            angle: 0.35, // Facing into the first lab room toward station 1
             health: 100,
+            maxHealth: 100,
             keys: 0,
-            speed: 8  // Optimized for DOOM-like movement feel
+            walkSpeed: 2.9 * this.TILE_SIZE,   // pixels/sec
+            sprintSpeed: 4.3 * this.TILE_SIZE, // pixels/sec
+            turnSpeed: 2.4,                    // rad/sec for keyboard turning
+            bobPhase: 0,
+            bobAmount: 0
         };
 
         this.score = 0;
         this.puzzlesSolved = 0;
+        this.totalPuzzles = 6;
         this.gameTime = 0;
-        this.gameStartTime = Date.now();
+        this.gameStartTime = 0;
+        this.lastFrameTime = performance.now();
 
         // Input handling
         this.keys = {};
-        this.mouseX = 0;
-        this.mouseY = 0;
         this.mouseLocked = false;
+        this.hoveredTarget = null; // Nearest interactable station or locked door
 
         // Game objects
-        this.walls = [];
         this.doors = [];
         this.puzzleStations = [];
         this.items = [];
         this.currentPuzzle = null;
 
-        // 3D Rendering constants - optimized for performance
-        this.FOV = Math.PI / 2.4; // ~75 degrees - more DOOM-like
+        // 3D Raycasting / Pixel Buffer Rendering
+        this.FOV = Math.PI / 2.7; // ~67 degrees
         this.HALF_FOV = this.FOV / 2;
-        this.NUM_RAYS = Math.min(this.canvas.width, 400); // Limit rays for performance
-        this.ANGLE_STEP = this.FOV / this.NUM_RAYS;
-        this.MAX_DEPTH = 800; // Increased for better view distance
-        this.WALL_HEIGHT = 48;  // Scaled to match DOOM proportions
-        this.PROJECTION_DIST = (this.canvas.width / 2) / Math.tan(this.HALF_FOV);
-        
-        // DOOM-style floor/ceiling rendering constants
-        this.VIEWZ = 32; // Player eye height (like DOOM's viewz)
-        this.FLOOR_HEIGHT = 0; // Floor plane height
-        this.CEILING_HEIGHT = 64; // Ceiling plane height
-        
-        // Precompute perspective scaling for floor rendering (like DOOM's yslope[])
-        this.yslope = [];
-        this.floorClip = [];
-        this.ceilingClip = [];
-        this.initializeFloorRendering();
-        
-        // Texture system
-        this.textures = {};
+        this.PLANE_LEN = Math.tan(this.HALF_FOV);
+        this.MAX_DEPTH = 14; // in tile units
         this.TEXTURE_SIZE = 64;
-        this.initializeTextures();
+        this.RENDER_WIDTH = 480;
+        this.RENDER_HEIGHT = 270;
 
-        // Additional game features
-        this.particles = [];
-        this.explosions = [];
+        this.renderCanvas = document.createElement('canvas');
+        this.renderCtx = this.renderCanvas.getContext('2d');
+        this.frameImageData = null;
+        this.framePixels = null;
+        this.zBuffer = [];
+
+        // Texture system (canvases + pre-extracted RGBA pixel arrays)
+        this.textures = {};
+        this.textureData = {};
+
+        // Visual feedback
+        this.damageFlash = 0;
+        this.healFlash = 0;
+
+        // Audio
         this.soundEnabled = true;
-        
-        // Delightful features
-        this.floatingMolecules = [];
+        this.audioContext = null;
+
+        // Delightful chemistry puns
         this.chemistryPuns = [
             "🧪 I've got my ion you!",
             "⚗️ Are you made of Copper and Tellurium? Because you're CuTe!",
@@ -89,21 +93,13 @@ class DoomChemistryGame {
             "🧬 Never trust atoms, they make up everything!",
             "⚡ I have a joke about chemistry, but I don't think it will get a reaction!",
             "🌟 What do you call a tooth in a glass of water? A one molar solution!",
-            "💫 Why can't you trust atoms? Because they make up literally everything!",
-            "🎯 A photon checks into a hotel. The bellhop asks if he has luggage. The photon says 'No, I'm traveling light!'",
-            "🚀 H2O is water, but what is H2O4? Drinking!",
+            "🚀 H₂O is water, but what is H₂O₄? Drinking!",
             "⭐ What's a chemist's favorite type of tree? A chemis-tree!"
         ];
         this.currentPunIndex = 0;
         this.lastPunTime = 0;
-        this.celebrationEffects = [];
-        this.mouseTrail = [];
-        
-        // Sound effects (simple beep simulation)
-        this.audioContext = null;
-        this.initAudio();
 
-        // Chemistry puzzles database with delightful facts
+        // Chemistry puzzles database
         this.chemistryPuzzles = [
             {
                 id: 1,
@@ -112,9 +108,9 @@ class DoomChemistryGame {
                 question: 'What is the atomic number of Carbon?',
                 options: ['4', '6', '8', '12'],
                 correct: 1,
-                explanation: 'Carbon has 6 protons, so its atomic number is 6. 💎 Fun fact: Diamond and graphite are both made of carbon!',
+                explanation: 'Carbon has 6 protons, so its atomic number is 6. Diamond and graphite are both made of carbon!',
                 reward: 100,
-                funFact: '🌟 Carbon is the building block of all life on Earth!'
+                funFact: 'Carbon is the building block of all known life on Earth!'
             },
             {
                 id: 2,
@@ -123,31 +119,31 @@ class DoomChemistryGame {
                 question: 'Balance: H₂ + O₂ → H₂O',
                 options: ['2H₂ + O₂ → 2H₂O', 'H₂ + 2O₂ → H₂O', 'H₂ + O₂ → 2H₂O', '3H₂ + O₂ → 3H₂O'],
                 correct: 0,
-                explanation: '2H₂ + O₂ → 2H₂O balances the equation with 4 H atoms and 2 O atoms on each side. 💧 This is how water is made!',
+                explanation: '2H₂ + O₂ → 2H₂O balances the equation with 4 H atoms and 2 O atoms on each side.',
                 reward: 150,
-                funFact: '🚀 This reaction powers rocket engines when hydrogen and oxygen combust!'
+                funFact: 'This reaction powers liquid-fuel rocket engines when hydrogen and oxygen combust!'
             },
             {
                 id: 3,
                 type: 'molecular-structure',
                 title: '🔬 Molecular Structure',
-                question: 'Which molecule has a bent shape?',
+                question: 'Which molecule has a bent molecular shape?',
                 options: ['CO₂ (carbon dioxide)', 'H₂O (water)', 'CH₄ (methane)', 'NH₃ (ammonia)'],
                 correct: 1,
-                explanation: 'Water (H₂O) has a bent molecular geometry due to the two lone pairs on oxygen. 🌊 This shape is why water has so many unique properties!',
+                explanation: 'Water (H₂O) has a bent geometry (~104.5°) due to two lone pairs on the oxygen atom.',
                 reward: 120,
-                funFact: '❄️ The bent shape of water makes ice less dense than liquid water, so it floats!'
+                funFact: 'Water’s bent shape and hydrogen bonding make ice less dense than liquid water, so it floats!'
             },
             {
                 id: 4,
                 type: 'stoichiometry',
                 title: '🧮 Stoichiometry Problem',
-                question: 'How many moles of O₂ are needed to react with 2 moles of CH₄ in: CH₄ + 2O₂ → CO₂ + 2H₂O',
+                question: 'How many moles of O₂ are needed to react with 2 moles of CH₄ in: CH₄ + 2O₂ → CO₂ + 2H₂O?',
                 options: ['2 moles', '4 moles', '1 mole', '6 moles'],
                 correct: 1,
-                explanation: 'According to the equation, 1 mole CH₄ needs 2 moles O₂, so 2 moles CH₄ needs 4 moles O₂. 🔥 This is methane combustion!',
+                explanation: '1 mole of CH₄ needs 2 moles of O₂, so 2 moles of CH₄ require 4 moles of O₂.',
                 reward: 180,
-                funFact: '🏠 This reaction happens in your gas stove when you cook with natural gas!'
+                funFact: 'This is methane combustion — the same reaction that runs a natural gas stove!'
             },
             {
                 id: 5,
@@ -156,618 +152,571 @@ class DoomChemistryGame {
                 question: 'What is the pH of a solution with [H⁺] = 1 × 10⁻⁴ M?',
                 options: ['4', '10', '-4', '14'],
                 correct: 0,
-                explanation: 'pH = -log[H⁺] = -log(1 × 10⁻⁴) = 4. 🍋 This is slightly acidic, like weak coffee!',
+                explanation: 'pH = -log₁₀[H⁺] = -log₁₀(1 × 10⁻⁴) = 4, which is mildly acidic.',
                 reward: 200,
-                funFact: '🧪 The pH scale was invented by Danish chemist Søren Sørensen in 1909!'
+                funFact: 'The pH scale was introduced by Danish chemist Søren Sørensen in 1909!'
             },
             {
                 id: 6,
                 type: 'gas-laws',
                 title: '🎈 Gas Laws Challenge',
-                question: 'Using PV = nRT, if pressure doubles and temperature stays constant, what happens to volume?',
+                question: 'Using PV = nRT, if pressure doubles while temperature and moles stay constant, what happens to volume?',
                 options: ['Volume doubles', 'Volume halves', 'Volume stays the same', 'Volume quadruples'],
                 correct: 1,
-                explanation: 'According to Boyle\'s Law (part of ideal gas law), P and V are inversely proportional when T is constant. 🎈 Like squeezing a balloon!',
+                explanation: 'By Boyle’s Law, pressure and volume are inversely proportional at constant temperature.',
                 reward: 160,
-                funFact: '🏔️ This is why your ears pop when you go up a mountain - air pressure changes!'
+                funFact: 'Boyle’s Law also explains why your ears pop when climbing a mountain or flying!'
             }
         ];
 
+        this.resizeCanvas();
+        this.initializeTextures();
         this.init();
-        this.startFloatingMolecules();
     }
 
-    // Initialize procedural textures for walls, floors, and chemistry lab equipment
+    resizeCanvas() {
+        const hud = document.getElementById('hud');
+        const hudHeight = hud ? hud.offsetHeight || 88 : 88;
+        const viewWidth = window.innerWidth;
+        const viewHeight = Math.max(200, window.innerHeight - hudHeight);
+
+        this.canvas.width = viewWidth;
+        this.canvas.height = viewHeight;
+
+        // Keep internal raycast resolution crisp & fast (~480px wide, matching viewport aspect)
+        this.RENDER_WIDTH = Math.min(480, Math.max(240, Math.floor(viewWidth / 2.5)));
+        this.RENDER_HEIGHT = Math.max(150, Math.round(this.RENDER_WIDTH * (viewHeight / viewWidth)));
+
+        this.renderCanvas.width = this.RENDER_WIDTH;
+        this.renderCanvas.height = this.RENDER_HEIGHT;
+        this.frameImageData = this.renderCtx.createImageData(this.RENDER_WIDTH, this.RENDER_HEIGHT);
+        this.framePixels = this.frameImageData.data;
+        this.zBuffer = new Float32Array(this.RENDER_WIDTH);
+    }
+
+    // ==================== PROCEDURAL TEXTURES ====================
+
     initializeTextures() {
-        // Creating procedural textures for chemistry lab
-        
-        // Create lab wall texture (metal panels with rivets)
-        this.textures.labWall = this.createLabWallTexture();
-        
-        // Create brick wall texture
-        this.textures.brick = this.createBrickTexture();
-        
-        // Create metal door texture
-        this.textures.door = this.createMetalDoorTexture();
-        
-        // Create floor textures
-        this.textures.labFloor = this.createLabFloorTexture();
-        this.textures.metalGrating = this.createMetalGratingTexture();
-        
-        // Create ceiling texture
-        this.textures.ceiling = this.createCeilingTexture();
-        
-        // Create equipment textures
-        this.textures.computer = this.createComputerTexture();
-        this.textures.microscope = this.createMicroscopeTexture();
-        this.textures.periodicTable = this.createPeriodicTableTexture();
-        
-        // All textures created successfully
+        const builders = {
+            labWall: () => this.createLabWallTexture(),
+            brick: () => this.createBrickTexture(),
+            door: () => this.createMetalDoorTexture(true),
+            labFloor: () => this.createLabFloorTexture(),
+            ceiling: () => this.createCeilingTexture(),
+            computer: () => this.createComputerTexture(false),
+            computerSolved: () => this.createComputerTexture(true),
+            microscope: () => this.createMicroscopeTexture(false),
+            microscopeSolved: () => this.createMicroscopeTexture(true),
+            periodicTable: () => this.createPeriodicTableTexture(false),
+            periodicTableSolved: () => this.createPeriodicTableTexture(true),
+            healthPack: () => this.createHealthPackTexture(),
+            keyCard: () => this.createKeyCardTexture()
+        };
+
+        for (const [name, fn] of Object.entries(builders)) {
+            const c = fn();
+            this.textures[name] = c;
+            const ctx = c.getContext('2d');
+            this.textureData[name] = ctx.getImageData(0, 0, this.TEXTURE_SIZE, this.TEXTURE_SIZE).data;
+        }
     }
-    
+
     createLabWallTexture() {
+        const s = this.TEXTURE_SIZE;
         const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = this.TEXTURE_SIZE;
+        canvas.width = canvas.height = s;
         const ctx = canvas.getContext('2d');
-        
-        // Base metal color
-        const gradient = ctx.createLinearGradient(0, 0, this.TEXTURE_SIZE, 0);
-        gradient.addColorStop(0, '#8a9ba8');
-        gradient.addColorStop(0.5, '#b0c4de');
-        gradient.addColorStop(1, '#708090');
-        ctx.fillStyle = gradient;
-        ctx.fillRect(0, 0, this.TEXTURE_SIZE, this.TEXTURE_SIZE);
-        
-        // Add panel lines
-        ctx.strokeStyle = '#4a5568';
-        ctx.lineWidth = 2;
-        for (let i = 0; i <= this.TEXTURE_SIZE; i += 16) {
-            ctx.beginPath();
-            ctx.moveTo(i, 0);
-            ctx.lineTo(i, this.TEXTURE_SIZE);
-            ctx.stroke();
-            
-            ctx.beginPath();
-            ctx.moveTo(0, i);
-            ctx.lineTo(this.TEXTURE_SIZE, i);
-            ctx.stroke();
-        }
-        
-        // Add rivets
+
+        // Brushed steel lab wall
+        const grad = ctx.createLinearGradient(0, 0, 0, s);
+        grad.addColorStop(0, '#5a6b7c');
+        grad.addColorStop(0.15, '#7c8fa1');
+        grad.addColorStop(0.5, '#96aab8');
+        grad.addColorStop(0.85, '#6e8192');
+        grad.addColorStop(1, '#445361');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, s, s);
+
+        // Hazard accent stripe near bottom
         ctx.fillStyle = '#2d3748';
-        for (let x = 8; x < this.TEXTURE_SIZE; x += 16) {
-            for (let y = 8; y < this.TEXTURE_SIZE; y += 16) {
-                ctx.beginPath();
-                ctx.arc(x, y, 2, 0, Math.PI * 2);
-                ctx.fill();
-                
-                // Highlight
-                ctx.fillStyle = '#e2e8f0';
-                ctx.beginPath();
-                ctx.arc(x - 1, y - 1, 1, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.fillStyle = '#2d3748';
-            }
+        ctx.fillRect(0, s - 12, s, 6);
+        ctx.fillStyle = '#00cc88';
+        ctx.fillRect(0, s - 10, s, 2);
+
+        // Panel seams
+        ctx.strokeStyle = '#36434f';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(1, 1, s - 2, s - 2);
+        ctx.beginPath();
+        ctx.moveTo(s / 2, 0);
+        ctx.lineTo(s / 2, s);
+        ctx.moveTo(0, s / 2);
+        ctx.lineTo(s, s / 2);
+        ctx.stroke();
+
+        // Rivets
+        const rivets = [[6, 6], [26, 6], [38, 6], [58, 6], [6, 38], [26, 38], [38, 38], [58, 38]];
+        for (const [rx, ry] of rivets) {
+            ctx.fillStyle = '#263038';
+            ctx.fillRect(rx, ry, 3, 3);
+            ctx.fillStyle = '#cbd5e0';
+            ctx.fillRect(rx, ry, 1, 1);
         }
-        
+
         return canvas;
     }
-    
+
     createBrickTexture() {
+        const s = this.TEXTURE_SIZE;
         const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = this.TEXTURE_SIZE;
+        canvas.width = canvas.height = s;
         const ctx = canvas.getContext('2d');
-        
-        // Base brick color
-        ctx.fillStyle = '#8b4513';
-        ctx.fillRect(0, 0, this.TEXTURE_SIZE, this.TEXTURE_SIZE);
-        
-        // Brick pattern
-        const brickWidth = 20;
-        const brickHeight = 8;
-        const mortarWidth = 2;
-        
-        ctx.fillStyle = '#696969'; // Mortar color
-        
-        for (let y = 0; y < this.TEXTURE_SIZE; y += brickHeight + mortarWidth) {
-            const offsetX = ((y / (brickHeight + mortarWidth)) % 2) * (brickWidth / 2);
-            
-            for (let x = -brickWidth; x < this.TEXTURE_SIZE + brickWidth; x += brickWidth + mortarWidth) {
-                // Draw mortar lines
-                ctx.fillRect(x + offsetX, y, mortarWidth, brickHeight + mortarWidth);
-                ctx.fillRect(x + offsetX, y + brickHeight, brickWidth + mortarWidth, mortarWidth);
+
+        // Mortar background
+        ctx.fillStyle = '#48484c';
+        ctx.fillRect(0, 0, s, s);
+
+        const brickH = 8;
+        const brickW = 16;
+        const shades = ['#8d442a', '#9c4c30', '#7e3b24', '#a35436'];
+
+        for (let row = 0; row < s / brickH; row++) {
+            const offset = (row % 2) * (brickW / 2);
+            for (let col = -1; col <= s / brickW; col++) {
+                const bx = col * brickW + offset;
+                const by = row * brickH;
+                ctx.fillStyle = shades[(row * 3 + col + 8) % shades.length];
+                ctx.fillRect(bx + 1, by + 1, brickW - 2, brickH - 2);
+                ctx.fillStyle = 'rgba(255,255,255,0.08)';
+                ctx.fillRect(bx + 1, by + 1, brickW - 2, 2);
             }
         }
-        
+
         return canvas;
     }
-    
+
     createMetalDoorTexture() {
+        const s = this.TEXTURE_SIZE;
         const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = this.TEXTURE_SIZE;
+        canvas.width = canvas.height = s;
         const ctx = canvas.getContext('2d');
-        
-        // Base door color (red-tinted metal)
-        const gradient = ctx.createLinearGradient(0, 0, this.TEXTURE_SIZE, 0);
-        gradient.addColorStop(0, '#8b0000');
-        gradient.addColorStop(0.5, '#dc143c');
-        gradient.addColorStop(1, '#b22222');
-        ctx.fillStyle = gradient;
-        ctx.fillRect(0, 0, this.TEXTURE_SIZE, this.TEXTURE_SIZE);
-        
-        // Door panel
-        ctx.strokeStyle = '#4a0000';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(8, 8, this.TEXTURE_SIZE - 16, this.TEXTURE_SIZE - 16);
-        
-        // Warning stripes
-        ctx.fillStyle = '#ffff00';
-        for (let i = 0; i < 4; i++) {
-            const y = 12 + i * 12;
-            ctx.fillRect(12, y, this.TEXTURE_SIZE - 24, 4);
+
+        // Heavy red-steel blast door
+        const grad = ctx.createLinearGradient(0, 0, s, 0);
+        grad.addColorStop(0, '#5a1010');
+        grad.addColorStop(0.5, '#9e1c24');
+        grad.addColorStop(1, '#5a1010');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, s, s);
+
+        // Recessed frame
+        ctx.strokeStyle = '#2b0808';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(4, 4, s - 8, s - 8);
+
+        // Center lock seam
+        ctx.fillStyle = '#222';
+        ctx.fillRect(s / 2 - 2, 4, 4, s - 8);
+
+        // Caution hazard stripes top & bottom
+        for (let x = 6; x < s - 6; x += 8) {
+            ctx.fillStyle = (x / 8) % 2 === 0 ? '#ffd000' : '#1a1a1a';
+            ctx.fillRect(x, 8, 4, 6);
+            ctx.fillRect(x, s - 14, 4, 6);
         }
-        
-        // Chemistry safety symbols and jokes
-        ctx.fillStyle = '#000000';
-        ctx.font = '12px Arial';
-        ctx.textAlign = 'center';
-        ctx.fillText('⚗️', this.TEXTURE_SIZE / 2, 25);
-        
-        ctx.font = '8px Arial';
-        ctx.fillText('CAUTION:', this.TEXTURE_SIZE / 2, 40);
-        ctx.fillText('Chemistry', this.TEXTURE_SIZE / 2, 48);
-        ctx.fillText('Ahead!', this.TEXTURE_SIZE / 2, 56);
-        
-        ctx.fillStyle = '#ffff00';
-        ctx.font = '6px Arial';
-        ctx.fillText('😄 Elements may', this.TEXTURE_SIZE / 2, this.TEXTURE_SIZE - 15);
-        ctx.fillText('cause reactions!', this.TEXTURE_SIZE / 2, this.TEXTURE_SIZE - 8);
-        
-        // Add hidden chemistry joke
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
-        ctx.font = '4px Arial';
-        ctx.textAlign = 'left';
-        ctx.fillText('O M G', 2, this.TEXTURE_SIZE - 2);
-        
+
+        // Red lock indicator light
+        ctx.fillStyle = '#111';
+        ctx.fillRect(s / 2 - 8, s / 2 - 8, 16, 16);
+        ctx.fillStyle = '#ff3333';
+        ctx.fillRect(s / 2 - 5, s / 2 - 5, 10, 10);
+        ctx.fillStyle = '#ffaaaa';
+        ctx.fillRect(s / 2 - 3, s / 2 - 3, 4, 4);
+
         return canvas;
     }
-    
+
     createLabFloorTexture() {
+        const s = this.TEXTURE_SIZE;
         const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = this.TEXTURE_SIZE;
+        canvas.width = canvas.height = s;
         const ctx = canvas.getContext('2d');
-        
-        // Base floor color (clean lab tiles)
-        ctx.fillStyle = '#e6e6fa';
-        ctx.fillRect(0, 0, this.TEXTURE_SIZE, this.TEXTURE_SIZE);
-        
-        // Tile pattern
-        const tileSize = 16;
-        ctx.strokeStyle = '#d3d3d3';
-        ctx.lineWidth = 1;
-        
-        for (let x = 0; x <= this.TEXTURE_SIZE; x += tileSize) {
-            ctx.beginPath();
-            ctx.moveTo(x, 0);
-            ctx.lineTo(x, this.TEXTURE_SIZE);
-            ctx.stroke();
-        }
-        
-        for (let y = 0; y <= this.TEXTURE_SIZE; y += tileSize) {
-            ctx.beginPath();
-            ctx.moveTo(0, y);
-            ctx.lineTo(this.TEXTURE_SIZE, y);
-            ctx.stroke();
-        }
-        
-        // Add some subtle wear patterns and chemistry Easter eggs
-        ctx.fillStyle = 'rgba(200, 200, 200, 0.3)';
-        for (let i = 0; i < 5; i++) {
-            const x = Math.random() * this.TEXTURE_SIZE;
-            const y = Math.random() * this.TEXTURE_SIZE;
-            ctx.beginPath();
-            ctx.arc(x, y, Math.random() * 3 + 1, 0, Math.PI * 2);
-            ctx.fill();
-        }
-        
-        // Add tiny molecular formulas as Easter eggs
-        const molecules = ['H₂O', 'CO₂', 'NH₃', 'CH₄'];
-        ctx.fillStyle = 'rgba(0, 255, 0, 0.1)';
-        ctx.font = '6px monospace';
-        for (let i = 0; i < 2; i++) {
-            const x = Math.random() * (this.TEXTURE_SIZE - 20) + 10;
-            const y = Math.random() * (this.TEXTURE_SIZE - 10) + 10;
-            ctx.fillText(molecules[i % molecules.length], x, y);
-        }
-        
-        return canvas;
-    }
-    
-    createMetalGratingTexture() {
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = this.TEXTURE_SIZE;
-        const ctx = canvas.getContext('2d');
-        
-        // Base color (dark metal)
-        ctx.fillStyle = '#2f2f2f';
-        ctx.fillRect(0, 0, this.TEXTURE_SIZE, this.TEXTURE_SIZE);
-        
-        // Grating pattern
-        ctx.fillStyle = '#1a1a1a';
-        const spacing = 8;
-        
-        for (let x = 0; x < this.TEXTURE_SIZE; x += spacing) {
-            ctx.fillRect(x, 0, 2, this.TEXTURE_SIZE);
-        }
-        
-        for (let y = 0; y < this.TEXTURE_SIZE; y += spacing) {
-            ctx.fillRect(0, y, this.TEXTURE_SIZE, 2);
-        }
-        
-        // Add metal shine
-        ctx.fillStyle = '#707070';
-        for (let x = 1; x < this.TEXTURE_SIZE; x += spacing) {
-            ctx.fillRect(x, 0, 1, this.TEXTURE_SIZE);
-        }
-        
-        for (let y = 1; y < this.TEXTURE_SIZE; y += spacing) {
-            ctx.fillRect(0, y, this.TEXTURE_SIZE, 1);
-        }
-        
-        return canvas;
-    }
-    
-    createCeilingTexture() {
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = this.TEXTURE_SIZE;
-        const ctx = canvas.getContext('2d');
-        
-        // Base ceiling color
-        ctx.fillStyle = '#f5f5f5';
-        ctx.fillRect(0, 0, this.TEXTURE_SIZE, this.TEXTURE_SIZE);
-        
-        // Panel lines
-        ctx.strokeStyle = '#dcdcdc';
-        ctx.lineWidth = 1;
-        
-        const panelSize = 32;
-        for (let x = 0; x <= this.TEXTURE_SIZE; x += panelSize) {
-            ctx.beginPath();
-            ctx.moveTo(x, 0);
-            ctx.lineTo(x, this.TEXTURE_SIZE);
-            ctx.stroke();
-        }
-        
-        for (let y = 0; y <= this.TEXTURE_SIZE; y += panelSize) {
-            ctx.beginPath();
-            ctx.moveTo(0, y);
-            ctx.lineTo(this.TEXTURE_SIZE, y);
-            ctx.stroke();
-        }
-        
-        // Light fixtures
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(8, 8, 16, 16);
-        ctx.fillRect(40, 40, 16, 16);
-        
-        // Light glow effect
-        ctx.fillStyle = 'rgba(255, 255, 0, 0.3)';
-        ctx.fillRect(6, 6, 20, 20);
-        ctx.fillRect(38, 38, 20, 20);
-        
-        return canvas;
-    }
-    
-    createComputerTexture() {
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = this.TEXTURE_SIZE;
-        const ctx = canvas.getContext('2d');
-        
-        // Base color (computer terminal)
-        ctx.fillStyle = '#2f4f4f';
-        ctx.fillRect(0, 0, this.TEXTURE_SIZE, this.TEXTURE_SIZE);
-        
-        // Screen
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(8, 8, this.TEXTURE_SIZE - 16, this.TEXTURE_SIZE - 24);
-        
-        // Screen glow
-        ctx.fillStyle = '#00ff00';
-        ctx.fillRect(10, 10, this.TEXTURE_SIZE - 20, this.TEXTURE_SIZE - 28);
-        
-        // Screen content (periodic table representation)
-        ctx.fillStyle = '#000000';
-        ctx.font = '8px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('PERIODIC', this.TEXTURE_SIZE / 2, 20);
-        ctx.fillText('TABLE', this.TEXTURE_SIZE / 2, 30);
-        
-        // Draw mini element blocks with fun chemistry symbols
-        const funElements = ['He', 'Li', 'Be', 'B', 'C', 'N', 'O', 'F', 'Ne', 'Na', 'Mg', 'Al', 'Si', 'P', 'S', 'Cl', 'Ar', 'K', 'Ca', 'Fe', 'Cu', 'Au'];
-        let elementIndex = 0;
-        
-        for (let i = 0; i < 6; i++) {
-            for (let j = 0; j < 4; j++) {
-                ctx.strokeStyle = '#00ff00';
-                ctx.strokeRect(14 + i * 6, 35 + j * 3, 4, 2);
-                
-                // Add tiny element symbols
-                if (elementIndex < funElements.length) {
-                    ctx.fillStyle = '#00ff00';
-                    ctx.font = '3px monospace';
-                    ctx.textAlign = 'center';
-                    ctx.fillText(funElements[elementIndex], 16 + i * 6, 37 + j * 3);
-                    elementIndex++;
-                }
-            }
-        }
-        ctx.textAlign = 'left';
-        
-        // Base/keyboard area
-        ctx.fillStyle = '#696969';
-        ctx.fillRect(4, this.TEXTURE_SIZE - 12, this.TEXTURE_SIZE - 8, 8);
-        
-        return canvas;
-    }
-    
-    createMicroscopeTexture() {
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = this.TEXTURE_SIZE;
-        const ctx = canvas.getContext('2d');
-        
-        // Base color
-        ctx.fillStyle = '#4a5568';
-        ctx.fillRect(0, 0, this.TEXTURE_SIZE, this.TEXTURE_SIZE);
-        
-        // Microscope base
-        ctx.fillStyle = '#2d3748';
-        ctx.fillRect(16, this.TEXTURE_SIZE - 16, 32, 12);
-        
-        // Microscope arm
-        ctx.fillStyle = '#4a5568';
-        ctx.fillRect(28, 20, 8, this.TEXTURE_SIZE - 36);
-        
-        // Objective lenses
-        ctx.fillStyle = '#1a202c';
-        ctx.fillRect(24, 30, 16, 8);
-        ctx.fillRect(26, 32, 12, 4);
-        
-        // Eyepiece
-        ctx.fillStyle = '#2d3748';
-        ctx.fillRect(30, 16, 4, 8);
-        
-        // Focus knobs
-        ctx.fillStyle = '#718096';
-        ctx.fillRect(20, 40, 4, 4);
-        ctx.fillRect(40, 40, 4, 4);
-        
-        // Sample stage
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillRect(20, 45, 24, 4);
-        
-        return canvas;
-    }
-    
-    createPeriodicTableTexture() {
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = this.TEXTURE_SIZE;
-        const ctx = canvas.getContext('2d');
-        
-        // Base color (white poster background)
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, this.TEXTURE_SIZE, this.TEXTURE_SIZE);
-        
-        // Border
-        ctx.strokeStyle = '#000000';
+
+        // Clean dark-slate lab tiles (high contrast, easy on eyes)
+        ctx.fillStyle = '#2e3842';
+        ctx.fillRect(0, 0, s, s);
+
+        // Subtle checker tiles
+        ctx.fillStyle = '#36424e';
+        ctx.fillRect(0, 0, s / 2, s / 2);
+        ctx.fillRect(s / 2, s / 2, s / 2, s / 2);
+
+        // Grout lines
+        ctx.strokeStyle = '#1d242b';
         ctx.lineWidth = 2;
-        ctx.strokeRect(2, 2, this.TEXTURE_SIZE - 4, this.TEXTURE_SIZE - 4);
-        
-        // Title
-        ctx.fillStyle = '#000000';
-        ctx.font = '8px Arial';
-        ctx.textAlign = 'center';
-        ctx.fillText('PERIODIC TABLE', this.TEXTURE_SIZE / 2, 12);
-        
-        // Draw mini periodic table grid
-        const elementSize = 3;
-        const startX = 8;
-        const startY = 18;
-        
-        // Sample elements with colors
-        const elements = [
-            { x: 0, y: 0, color: '#ff6b6b' }, // H
-            { x: 17, y: 0, color: '#4ecdc4' }, // He
-            { x: 0, y: 1, color: '#45b7d1' }, // Li
-            { x: 1, y: 1, color: '#96ceb4' }, // Be
-            { x: 12, y: 1, color: '#ffeaa7' }, // B
-            { x: 13, y: 1, color: '#fab1a0' }, // C
-            { x: 14, y: 1, color: '#fd79a8' }, // N
-            { x: 15, y: 1, color: '#fdcb6e' }, // O
-        ];
-        
-        elements.forEach(el => {
-            ctx.fillStyle = el.color;
-            ctx.fillRect(startX + el.x * (elementSize + 1), startY + el.y * (elementSize + 1), elementSize, elementSize);
-        });
-        
-        // Fill in more elements as gray blocks
-        for (let period = 0; period < 7; period++) {
-            for (let group = 0; group < 18; group++) {
-                if (!elements.find(el => el.x === group && el.y === period)) {
-                    ctx.fillStyle = '#ddd';
-                    ctx.fillRect(startX + group * (elementSize + 1), startY + period * (elementSize + 1), elementSize, elementSize);
-                }
-            }
-        }
-        
+        ctx.strokeRect(0, 0, s / 2, s / 2);
+        ctx.strokeRect(s / 2, 0, s / 2, s / 2);
+        ctx.strokeRect(0, s / 2, s / 2, s / 2);
+        ctx.strokeRect(s / 2, s / 2, s / 2, s / 2);
+
+        // Subtle tile sheen
+        ctx.fillStyle = 'rgba(0, 255, 170, 0.05)';
+        ctx.fillRect(4, 4, 8, 8);
+        ctx.fillRect(36, 36, 8, 8);
+
         return canvas;
     }
+
+    createCeilingTexture() {
+        const s = this.TEXTURE_SIZE;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = s;
+        const ctx = canvas.getContext('2d');
+
+        // Industrial ceiling panels
+        ctx.fillStyle = '#232830';
+        ctx.fillRect(0, 0, s, s);
+
+        ctx.strokeStyle = '#15191f';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(1, 1, s - 2, s - 2);
+
+        // Recessed fluorescent lab light fixture in center
+        ctx.fillStyle = '#404a56';
+        ctx.fillRect(18, 18, 28, 28);
+        ctx.fillStyle = '#c8f5ea';
+        ctx.fillRect(22, 22, 20, 20);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(25, 25, 14, 14);
+
+        return canvas;
+    }
+
+    createComputerTexture(solved) {
+        const s = this.TEXTURE_SIZE;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = s;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, s, s);
+
+        // Desk / Pedestal
+        ctx.fillStyle = '#3a4652';
+        ctx.fillRect(10, 42, 44, 22);
+        ctx.fillStyle = '#273038';
+        ctx.fillRect(12, 44, 40, 18);
+
+        // Monitor casing
+        ctx.fillStyle = '#4e5d6c';
+        ctx.fillRect(8, 8, 48, 36);
+        ctx.fillStyle = '#101820';
+        ctx.fillRect(12, 12, 40, 26);
+
+        // Screen glow
+        ctx.fillStyle = solved ? '#145a32' : '#00b894';
+        ctx.fillRect(14, 14, 36, 22);
+
+        // Screen graphic lines
+        ctx.fillStyle = solved ? '#2ecc71' : '#e0fff9';
+        if (solved) {
+            // Checkmark
+            ctx.fillRect(24, 24, 4, 4);
+            ctx.fillRect(28, 28, 4, 4);
+            ctx.fillRect(32, 24, 4, 4);
+            ctx.fillRect(36, 20, 4, 4);
+        } else {
+            ctx.fillRect(17, 17, 24, 3);
+            ctx.fillRect(17, 23, 30, 2);
+            ctx.fillRect(17, 28, 18, 2);
+            ctx.fillRect(17, 32, 26, 2);
+        }
+
+        // Keyboard
+        ctx.fillStyle = '#cbd5e0';
+        ctx.fillRect(16, 46, 32, 6);
+        ctx.fillStyle = '#2d3748';
+        ctx.fillRect(18, 48, 28, 2);
+
+        return canvas;
+    }
+
+    createMicroscopeTexture(solved) {
+        const s = this.TEXTURE_SIZE;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = s;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, s, s);
+
+        // Lab bench pedestal
+        ctx.fillStyle = '#3d4a57';
+        ctx.fillRect(10, 48, 44, 16);
+        ctx.fillStyle = '#2b3540';
+        ctx.fillRect(14, 52, 36, 10);
+
+        // Microscope base
+        ctx.fillStyle = '#cbd5e0';
+        ctx.fillRect(18, 42, 28, 6);
+
+        // Arm
+        ctx.fillStyle = '#a0aec0';
+        ctx.fillRect(36, 16, 7, 28);
+        ctx.fillRect(26, 14, 15, 6);
+
+        // Eyepiece & tube
+        ctx.fillStyle = '#1a202c';
+        ctx.fillRect(24, 8, 8, 18);
+        ctx.fillStyle = solved ? '#2ecc71' : '#d946ef';
+        ctx.fillRect(26, 26, 4, 8);
+
+        // Glowing sample stage
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(18, 35, 20, 3);
+        ctx.fillStyle = solved ? '#2ecc71' : '#f0abfc';
+        ctx.fillRect(24, 33, 8, 2);
+
+        return canvas;
+    }
+
+    createPeriodicTableTexture(solved) {
+        const s = this.TEXTURE_SIZE;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = s;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, s, s);
+
+        // Stand legs
+        ctx.fillStyle = '#4a5568';
+        ctx.fillRect(14, 46, 5, 18);
+        ctx.fillRect(45, 46, 5, 18);
+
+        // Display board frame
+        ctx.fillStyle = solved ? '#1e6b3a' : '#d4a017';
+        ctx.fillRect(4, 8, 56, 40);
+        ctx.fillStyle = '#111820';
+        ctx.fillRect(7, 11, 50, 34);
+
+        // Colored element grid
+        const colors = ['#ff6b6b', '#4ecdc4', '#ffe66d', '#a29bfe', '#55efc4', '#fab1a0'];
+        for (let r = 0; r < 5; r++) {
+            for (let c = 0; c < 9; c++) {
+                if (r === 0 && c > 0 && c < 8) continue;
+                if (r === 1 && c > 1 && c < 6) continue;
+                ctx.fillStyle = solved ? '#2ecc71' : colors[(r + c) % colors.length];
+                ctx.fillRect(10 + c * 5, 15 + r * 5, 4, 4);
+            }
+        }
+
+        return canvas;
+    }
+
+    createHealthPackTexture() {
+        const s = this.TEXTURE_SIZE;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = s;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, s, s);
+
+        // White medical case
+        ctx.fillStyle = '#f1f5f9';
+        ctx.fillRect(14, 24, 36, 30);
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(14, 24, 36, 30);
+
+        // Handle
+        ctx.strokeStyle = '#94a3b8';
+        ctx.strokeRect(24, 18, 16, 6);
+
+        // Red cross
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(28, 30, 8, 18);
+        ctx.fillRect(23, 35, 18, 8);
+
+        return canvas;
+    }
+
+    createKeyCardTexture() {
+        const s = this.TEXTURE_SIZE;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = s;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, s, s);
+
+        // Glowing gold keycard
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(14, 22, 36, 26);
+        ctx.strokeStyle = '#854d0e';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(14, 22, 36, 26);
+
+        // Magnetic stripe & chip
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(16, 27, 32, 5);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(20, 36, 10, 8);
+        ctx.fillStyle = '#00ff88';
+        ctx.fillRect(36, 38, 8, 4);
+
+        return canvas;
+    }
+
+    // ==================== INITIALIZATION & LEVEL ====================
 
     init() {
-        // 🧪 Initializing DOOM Chemistry Game with enhanced 3D raycasting and delightful features!
         this.setupEventListeners();
         this.generateLevel();
-        // Map generated and textures initialized
+        this.updateHUD();
+        this.startFloatingMolecules();
+        this.lastFrameTime = performance.now();
         this.gameLoop();
     }
-    
-    // Initialize audio context for sound effects
+
     initAudio() {
-        try {
-            this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
-        } catch (e) {
-            // Audio not available, continuing without sound effects
-            this.soundEnabled = false;
-        }
-    }
-    
-    // Play delightful sound effects
-    playSound(frequency = 440, duration = 200, type = 'sine') {
-        if (!this.soundEnabled || !this.audioContext) return;
-        
-        const oscillator = this.audioContext.createOscillator();
-        const gainNode = this.audioContext.createGain();
-        
-        oscillator.connect(gainNode);
-        gainNode.connect(this.audioContext.destination);
-        
-        oscillator.frequency.value = frequency;
-        oscillator.type = type;
-        
-        gainNode.gain.setValueAtTime(0.1, this.audioContext.currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.01, this.audioContext.currentTime + duration / 1000);
-        
-        oscillator.start(this.audioContext.currentTime);
-        oscillator.stop(this.audioContext.currentTime + duration / 1000);
-    }
-    
-    // Start floating molecules animation
-    startFloatingMolecules() {
-        const molecules = ['H₂O', 'CO₂', 'NH₃', 'CH₄', 'O₂', 'N₂', 'C₆H₁₂O₆', 'NaCl', 'CaCO₃', '⚛️', '🧬', '⚗️'];
-        
-        setInterval(() => {
-            if (this.gameStarted && Math.random() < 0.3) {
-                this.createFloatingMolecule(molecules[Math.floor(Math.random() * molecules.length)]);
-            }
-        }, 3000);
-    }
-    
-    // Create floating molecule effect
-    createFloatingMolecule(text) {
-        const molecule = document.createElement('div');
-        molecule.className = 'floating-molecule';
-        molecule.textContent = text;
-        molecule.style.left = Math.random() * window.innerWidth + 'px';
-        molecule.style.animationDelay = Math.random() * 5 + 's';
-        
-        document.getElementById('floating-molecules').appendChild(molecule);
-        
-        // Remove after animation
-        setTimeout(() => {
-            if (molecule.parentNode) {
-                molecule.parentNode.removeChild(molecule);
-            }
-        }, 15000);
-    }
-    
-    // Show chemistry pun notification
-    showChemistryPun() {
-        const now = Date.now();
-        if (now - this.lastPunTime < 10000) return; // Don't spam puns
-        
-        this.lastPunTime = now;
-        const pun = this.chemistryPuns[this.currentPunIndex];
-        this.currentPunIndex = (this.currentPunIndex + 1) % this.chemistryPuns.length;
-        
-        const punElement = document.createElement('div');
-        punElement.className = 'chemistry-pun show';
-        punElement.textContent = pun;
-        
-        document.getElementById('chemistry-puns').appendChild(punElement);
-        
-        // Auto-hide after 4 seconds
-        setTimeout(() => {
-            punElement.className = 'chemistry-pun hide';
-            setTimeout(() => {
-                if (punElement.parentNode) {
-                    punElement.parentNode.removeChild(punElement);
+        if (!this.audioContext) {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx) {
+                    this.audioContext = new AudioCtx();
                 }
-            }, 500);
-        }, 4000);
-    }
-    
-    // Create celebration confetti
-    createConfetti() {
-        const colors = ['#00ff00', '#ffff00', '#ff6b6b', '#4ecdc4', '#45b7d1', '#ff9ff3'];
-        
-        for (let i = 0; i < 50; i++) {
-            setTimeout(() => {
-                const confetti = document.createElement('div');
-                confetti.className = 'confetti-piece';
-                confetti.style.background = colors[Math.floor(Math.random() * colors.length)];
-                confetti.style.left = Math.random() * window.innerWidth + 'px';
-                confetti.style.animationDelay = Math.random() * 2 + 's';
-                
-                document.body.appendChild(confetti);
-                
-                setTimeout(() => {
-                    if (confetti.parentNode) {
-                        confetti.parentNode.removeChild(confetti);
-                    }
-                }, 3000);
-            }, i * 50);
-        }
-    }
-    
-    // Create celebration screen flash
-    createCelebrationFlash() {
-        const flash = document.createElement('div');
-        flash.className = 'success-celebration';
-        document.body.appendChild(flash);
-        
-        setTimeout(() => {
-            if (flash.parentNode) {
-                flash.parentNode.removeChild(flash);
+            } catch (e) {
+                this.soundEnabled = false;
             }
-        }, 1000);
+        }
+        if (this.audioContext && this.audioContext.state === 'suspended') {
+            this.audioContext.resume().catch(() => {});
+        }
     }
 
+    playSound(frequency = 440, duration = 150, type = 'sine', volume = 0.08) {
+        if (!this.soundEnabled) return;
+        this.initAudio();
+        if (!this.audioContext || this.audioContext.state !== 'running') return;
+
+        try {
+            const oscillator = this.audioContext.createOscillator();
+            const gainNode = this.audioContext.createGain();
+            oscillator.connect(gainNode);
+            gainNode.connect(this.audioContext.destination);
+
+            oscillator.frequency.value = frequency;
+            oscillator.type = type;
+
+            const now = this.audioContext.currentTime;
+            gainNode.gain.setValueAtTime(volume, now);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, now + duration / 1000);
+
+            oscillator.start(now);
+            oscillator.stop(now + duration / 1000);
+        } catch (e) {
+            // Ignore audio scheduling errors
+        }
+    }
+
+    generateLevel() {
+        // 2D grid map: 0 = floor, 1 = wall, 2 = door, 3 = puzzle station
+        this.map = [
+            [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+            [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1],
+            [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1],
+            [1, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 1],
+            [1, 2, 1, 1, 1, 0, 1, 1, 1, 1, 2, 1],
+            [1, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 1],
+            [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1],
+            [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1],
+            [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+        ];
+
+        // Wall textures: 1 = metal lab wall, 2 = brick wall
+        this.wallTypes = [
+            [1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1],
+            [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1],
+            [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1],
+            [1, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 1],
+            [1, 2, 2, 2, 1, 0, 2, 2, 2, 2, 2, 1],
+            [1, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 1],
+            [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1],
+            [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1],
+            [2, 2, 2, 1, 1, 1, 1, 1, 2, 2, 2, 2]
+        ];
+
+        // Doors linked to puzzle IDs (openProgress 0 = closed, 1 = open)
+        this.doors = [
+            { mapX: 4, mapY: 3, locked: true, puzzleId: 1, openProgress: 0, label: 'Sector B Door' },
+            { mapX: 8, mapY: 3, locked: true, puzzleId: 2, openProgress: 0, label: 'Sector C Door' },
+            { mapX: 4, mapY: 5, locked: true, puzzleId: 3, openProgress: 0, label: 'Sector D Door' },
+            { mapX: 8, mapY: 5, locked: true, puzzleId: 4, openProgress: 0, label: 'Sector F Door' },
+            { mapX: 1, mapY: 4, locked: true, puzzleId: 5, openProgress: 0, label: 'West Shortcut' },
+            { mapX: 10, mapY: 4, locked: true, puzzleId: 6, openProgress: 0, label: 'East Shortcut' }
+        ];
+
+        // All 6 puzzle stations — each is active until solved!
+        this.puzzleStations = [
+            { mapX: 2, mapY: 2, puzzleId: 1, solved: false, type: 'computer', name: 'Periodic Table Terminal' },
+            { mapX: 6, mapY: 2, puzzleId: 2, solved: false, type: 'periodicTable', name: 'Equation Synthesizer' },
+            { mapX: 10, mapY: 2, puzzleId: 3, solved: false, type: 'microscope', name: 'Molecular Microscope' },
+            { mapX: 2, mapY: 6, puzzleId: 4, solved: false, type: 'computer', name: 'Stoichiometry Console' },
+            { mapX: 6, mapY: 6, puzzleId: 5, solved: false, type: 'periodicTable', name: 'pH Analyzer' },
+            { mapX: 10, mapY: 6, puzzleId: 6, solved: false, type: 'microscope', name: 'Gas Law Chamber' }
+        ];
+
+        this.puzzleStations.forEach(station => {
+            this.map[station.mapY][station.mapX] = 3;
+        });
+
+        // Collectible items
+        this.items = [
+            { mapX: 3, mapY: 1, type: 'health', value: 25 },
+            { mapX: 9, mapY: 7, type: 'health', value: 25 },
+            { mapX: 5, mapY: 4, type: 'key', value: 1 }
+        ];
+    }
+
+    // ==================== INPUT & EVENTS ====================
+
     setupEventListeners() {
-        // Keyboard events
         document.addEventListener('keydown', (e) => {
             this.keys[e.code] = true;
+
+            // Escape closes active puzzle first; otherwise toggles controls
             if (e.code === 'Escape') {
+                if (this.currentPuzzle) {
+                    this.closePuzzle();
+                } else if (this.gameStarted && !this.gameWon && !this.gameOver) {
+                    this.toggleInstructions();
+                }
+                return;
+            }
+
+            if (e.code === 'KeyH' && this.gameStarted && !this.currentPuzzle) {
                 this.toggleInstructions();
+                return;
             }
-            if (e.code === 'KeyE') {
-                this.interact();
+
+            if (e.code === 'KeyM' && !this.currentPuzzle) {
+                this.toggleSound();
+                return;
             }
-            
-            // Number keys for quiz answers (1-4)
-            const puzzleModal = document.getElementById('puzzleModal');
-            // Fix: Use computed style instead of inline style to properly detect visibility
-            const puzzleVisible = puzzleModal && (
-                puzzleModal.style.display === 'block' || 
-                (puzzleModal.offsetHeight > 0 && puzzleModal.offsetWidth > 0)
-            );
-            
-            if (this.currentPuzzle && puzzleVisible) {
+
+            // Quiz keyboard shortcuts (1-4 and Enter)
+            if (this.currentPuzzle && !this.isSubmittingAnswer) {
                 const numberKeys = ['Digit1', 'Digit2', 'Digit3', 'Digit4'];
                 const keyIndex = numberKeys.indexOf(e.code);
-                
-                // Debug logging for deployment troubleshooting
-                if (keyIndex !== -1) {
-                    // Number key pressed for puzzle interaction
-                }
-                
                 if (keyIndex !== -1 && keyIndex < this.currentPuzzle.options.length) {
-                    e.preventDefault(); // Prevent any other key handling
-                    // Selecting option and submitting answer
+                    e.preventDefault();
                     this.selectPuzzleOption(keyIndex);
-                    setTimeout(() => {
-                        this.submitPuzzleAnswer();
-                    }, 200); // Small delay to ensure selection is visible
+                    this.submitPuzzleAnswer();
+                    return;
                 }
+                if (e.code === 'Enter') {
+                    e.preventDefault();
+                    this.submitPuzzleAnswer();
+                    return;
+                }
+                return;
+            }
+
+            // Interact with nearby station or door
+            if (e.code === 'KeyE' && this.gameStarted && !this.gameWon && !this.gameOver && !this.currentPuzzle) {
+                this.interact();
             }
         });
 
@@ -775,10 +724,15 @@ class DoomChemistryGame {
             this.keys[e.code] = false;
         });
 
-        // Mouse events
+        // Clear held keys on window blur so movement never gets stuck
+        window.addEventListener('blur', () => {
+            this.keys = {};
+        });
+
+        // Pointer lock for mouse look
         this.canvas.addEventListener('click', () => {
-            if (!this.mouseLocked && this.gameStarted) {
-                this.canvas.requestPointerLock();
+            if (this.gameStarted && !this.currentPuzzle && !this.gameWon && !this.gameOver && !this.mouseLocked) {
+                this.requestPointerLockSafe();
             }
         });
 
@@ -787,397 +741,234 @@ class DoomChemistryGame {
         });
 
         document.addEventListener('mousemove', (e) => {
-            if (this.mouseLocked) {
-                this.player.angle += e.movementX * 0.003;
-                // Normalize angle to prevent overflow
-                while (this.player.angle > Math.PI * 2) this.player.angle -= Math.PI * 2;
-                while (this.player.angle < 0) this.player.angle += Math.PI * 2;
-            }
-        });
-        
-        // Add delightful click sound to buttons
-        document.addEventListener('click', (e) => {
-            if (e.target.tagName === 'BUTTON') {
-                this.playSound(800, 100, 'square');
+            if (this.mouseLocked && this.gameStarted && !this.currentPuzzle && !this.gameWon && !this.gameOver) {
+                this.player.angle += e.movementX * 0.0025;
+                this.player.angle = ((this.player.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
             }
         });
 
-        // UI events
+        // Button click sound
+        document.addEventListener('click', (e) => {
+            if (e.target.closest('button')) {
+                this.playSound(760, 70, 'square', 0.05);
+            }
+        });
+
         const startButton = document.getElementById('startButton');
         if (startButton) {
-            startButton.addEventListener('click', () => {
-                this.startGame();
-            });
+            startButton.addEventListener('click', () => this.startGame());
         }
 
         const submitButton = document.getElementById('submitAnswer');
         if (submitButton) {
-            submitButton.addEventListener('click', () => {
-                this.submitPuzzleAnswer();
-            });
+            submitButton.addEventListener('click', () => this.submitPuzzleAnswer());
         }
 
         const closeButton = document.getElementById('closePuzzle');
         if (closeButton) {
-            closeButton.addEventListener('click', () => {
-                this.closePuzzle();
-            });
+            closeButton.addEventListener('click', () => this.closePuzzle());
         }
 
-        // Puzzle option selection
+        const soundBtn = document.getElementById('soundToggle');
+        if (soundBtn) {
+            soundBtn.addEventListener('click', () => this.toggleSound());
+        }
+
+        const helpBtn = document.getElementById('helpToggle');
+        if (helpBtn) {
+            helpBtn.addEventListener('click', () => this.toggleInstructions());
+        }
+
+        // Puzzle option click selection (supports clicking child spans too)
         document.addEventListener('click', (e) => {
-            if (e.target.classList.contains('puzzle-option')) {
-                document.querySelectorAll('.puzzle-option').forEach(opt => {
-                    opt.classList.remove('selected');
-                });
-                e.target.classList.add('selected');
+            const optionEl = e.target.closest('.puzzle-option');
+            if (optionEl && this.currentPuzzle && !this.isSubmittingAnswer) {
+                const idx = parseInt(optionEl.dataset.index, 10);
+                if (!Number.isNaN(idx)) {
+                    this.selectPuzzleOption(idx);
+                }
             }
         });
 
-        // Window resize
-        window.addEventListener('resize', () => {
-            this.canvas.width = window.innerWidth;
-            this.canvas.height = window.innerHeight;
-            this.PROJECTION_DIST = (this.canvas.width / 2) / Math.tan(this.HALF_FOV);
-            this.initializeFloorRendering(); // Reinitialize floor rendering on resize
-        });
+        window.addEventListener('resize', () => this.resizeCanvas());
+    }
+
+    requestPointerLockSafe() {
+        try {
+            const p = this.canvas.requestPointerLock && this.canvas.requestPointerLock();
+            if (p && typeof p.catch === 'function') {
+                p.catch(() => {});
+            }
+        } catch (e) {
+            // Pointer lock not supported or blocked; keyboard turning still works
+        }
+    }
+
+    toggleSound() {
+        this.soundEnabled = !this.soundEnabled;
+        const btn = document.getElementById('soundToggle');
+        if (btn) {
+            btn.textContent = this.soundEnabled ? '🔊 SFX: ON' : '🔇 SFX: OFF';
+        }
+    }
+
+    toggleInstructions() {
+        const instructions = document.getElementById('gameInstructions');
+        if (!instructions) return;
+        this.instructionsVisible = !this.instructionsVisible;
+        instructions.style.display = this.instructionsVisible ? 'block' : 'none';
     }
 
     startGame() {
-        // 🚀 Starting enhanced DOOM Chemistry game with textured 3D raycasting and delightful features!
-        document.getElementById('startScreen').style.display = 'none';
+        this.initAudio();
+        const startScreen = document.getElementById('startScreen');
+        if (startScreen) startScreen.style.display = 'none';
+
         this.gameStarted = true;
         this.gameStartTime = Date.now();
-        this.canvas.requestPointerLock();
-        
-        // Play start sound
-        this.playSound(523, 200); // C note
-        setTimeout(() => this.playSound(659, 200), 100); // E note
-        setTimeout(() => this.playSound(784, 300), 200); // G note
-        
-        // ✨ Enhanced 3D first-person view with lab textures and whimsy activated!
-        
-        // Show welcome pun
-        setTimeout(() => {
-            this.showChemistryPun();
-        }, 2000);
+        this.lastFrameTime = performance.now();
+        this.resizeCanvas();
+        this.requestPointerLockSafe();
+
+        // Start fanfare
+        this.playSound(523, 140, 'triangle');
+        setTimeout(() => this.playSound(659, 140, 'triangle'), 100);
+        setTimeout(() => this.playSound(784, 220, 'triangle'), 200);
+
+        this.showTemporaryMessage('🧪 Solve all 6 chemistry stations to escape the lab!', '#00ff88');
+        setTimeout(() => this.showChemistryPun(), 2800);
     }
 
-    generateLevel() {
-        // Create 2D grid map for raycasting (1 = wall, 0 = empty, 2 = door, 3 = puzzle station, 4 = item)
-        this.map = [
-            [1,1,1,1,1,1,1,1,1,1,1,1],
-            [1,0,0,0,1,0,0,0,1,0,0,1],
-            [1,0,0,0,1,0,0,0,1,0,0,1],
-            [1,0,0,0,2,0,0,0,2,0,0,1],
-            [1,2,1,1,1,0,1,1,1,1,2,1],
-            [1,0,0,0,2,0,0,0,2,0,0,1],
-            [1,0,0,0,1,0,0,0,1,0,0,1],
-            [1,0,0,0,1,0,0,0,1,0,0,1],
-            [1,1,1,1,1,1,1,1,1,1,1,1]
-        ];
-        
-        // Create wall type map for different textures
-        this.wallTypes = [
-            [1,1,1,1,2,2,2,1,1,1,1,1], // Different wall types for variety
-            [1,0,0,0,1,0,0,0,1,0,0,1],
-            [1,0,0,0,1,0,0,0,1,0,0,1],
-            [1,0,0,0,2,0,0,0,2,0,0,1],
-            [1,2,2,2,1,0,2,2,2,2,2,1],
-            [1,0,0,0,2,0,0,0,2,0,0,1],
-            [1,0,0,0,1,0,0,0,1,0,0,1],
-            [1,0,0,0,1,0,0,0,1,0,0,1],
-            [2,2,2,1,1,1,1,1,2,2,2,2]
-        ];
-
-        // Create doors with puzzle associations
-        this.doors = [
-            { mapX: 4, mapY: 3, locked: true, puzzleId: 1 },
-            { mapX: 8, mapY: 3, locked: true, puzzleId: 2 },
-            { mapX: 4, mapY: 5, locked: true, puzzleId: 3 },
-            { mapX: 8, mapY: 5, locked: true, puzzleId: 4 },
-            { mapX: 1, mapY: 4, locked: true, puzzleId: 5 },
-            { mapX: 10, mapY: 4, locked: true, puzzleId: 6 }
-        ];
-
-        // Create puzzle stations with 3D properties
-        this.puzzleStations = [
-            { mapX: 2, mapY: 2, puzzleId: 1, active: true, type: 'computer', height: 40, width: 30 },
-            { mapX: 6, mapY: 2, puzzleId: 2, active: false, type: 'periodicTable', height: 50, width: 40 },
-            { mapX: 10, mapY: 2, puzzleId: 3, active: false, type: 'microscope', height: 45, width: 25 },
-            { mapX: 2, mapY: 6, puzzleId: 4, active: false, type: 'computer', height: 40, width: 30 },
-            { mapX: 6, mapY: 6, puzzleId: 5, active: false, type: 'periodicTable', height: 50, width: 40 },
-            { mapX: 10, mapY: 6, puzzleId: 6, active: false, type: 'microscope', height: 45, width: 25 }
-        ];
-        
-        // Update map to mark puzzle station positions
-        this.puzzleStations.forEach(station => {
-            this.map[station.mapY][station.mapX] = 3;
-        });
-
-        // Create items (health packs, keys)
-        this.items = [
-            { mapX: 1, mapY: 1, type: 'health', value: 25 },
-            { mapX: 10, mapY: 7, type: 'health', value: 25 },
-            { mapX: 5, mapY: 4, type: 'key', value: 1 }
-        ];
-        
-        // Update map to mark item positions
-        this.items.forEach(item => {
-            if (this.map[item.mapY][item.mapX] === 0) {
-                this.map[item.mapY][item.mapX] = 4;
-            }
-        });
-    }
+    // ==================== GAME LOOP & UPDATE ====================
 
     gameLoop() {
-        this.update();
+        const now = performance.now();
+        const dt = Math.min((now - this.lastFrameTime) / 1000, 0.05);
+        this.lastFrameTime = now;
+
+        this.update(dt);
         this.render();
         requestAnimationFrame(() => this.gameLoop());
     }
 
-    update() {
-        if (!this.gameStarted) return;
+    update(dt) {
+        if (!this.gameStarted || this.gameWon || this.gameOver) return;
 
-        // Update game time
         this.gameTime = Math.floor((Date.now() - this.gameStartTime) / 1000);
+
+        // Animate unlocking doors
+        for (const door of this.doors) {
+            if (!door.locked && door.openProgress < 1) {
+                door.openProgress = Math.min(1, door.openProgress + dt * 1.8);
+            }
+        }
+
+        // Decay screen flashes
+        if (this.damageFlash > 0) this.damageFlash = Math.max(0, this.damageFlash - dt * 2.2);
+        if (this.healFlash > 0) this.healFlash = Math.max(0, this.healFlash - dt * 2.2);
+
+        // Only move & interact when no puzzle modal is open
+        if (!this.currentPuzzle) {
+            this.handleMovement(dt);
+            this.checkItemCollisions();
+            this.updateHoveredTarget();
+        }
+
         this.updateHUD();
 
-        // Handle movement
-        this.handleMovement();
-
-        // Check for interactions
-        this.checkItemCollisions();
-
-        // Update puzzle station availability
-        this.updatePuzzleStations();
-
-        // Update particles and effects
-        this.updateParticles();
-        this.updateExplosions();
-
-        // Check win condition
-        if (this.puzzlesSolved >= 6) {
+        // Single-trigger win check
+        if (this.puzzlesSolved >= this.totalPuzzles && !this.gameWon) {
+            this.gameWon = true;
             this.showWinScreen();
         }
-        
-        // Update delightful features
-        this.updateFloatingMolecules();
-        this.updateCelebrationEffects();
     }
 
-    handleMovement() {
-        let dx = 0;
-        let dy = 0;
+    handleMovement(dt) {
+        // Keyboard turning (ArrowLeft/ArrowRight or Q)
+        if (this.keys['ArrowLeft'] || this.keys['KeyQ']) {
+            this.player.angle -= this.player.turnSpeed * dt;
+        }
+        if (this.keys['ArrowRight']) {
+            this.player.angle += this.player.turnSpeed * dt;
+        }
+        this.player.angle = ((this.player.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
 
-        // Forward/backward movement
-        if (this.keys['KeyW']) {
-            dx = Math.cos(this.player.angle) * this.player.speed;
-            dy = Math.sin(this.player.angle) * this.player.speed;
-        }
-        if (this.keys['KeyS']) {
-            dx = -Math.cos(this.player.angle) * this.player.speed;
-            dy = -Math.sin(this.player.angle) * this.player.speed;
-        }
-        
-        // Strafing movement
-        if (this.keys['KeyA']) {
-            dx += Math.cos(this.player.angle - Math.PI/2) * this.player.speed;
-            dy += Math.sin(this.player.angle - Math.PI/2) * this.player.speed;
-        }
-        if (this.keys['KeyD']) {
-            dx += Math.cos(this.player.angle + Math.PI/2) * this.player.speed;
-            dy += Math.sin(this.player.angle + Math.PI/2) * this.player.speed;
-        }
+        let forward = 0;
+        let strafe = 0;
 
-        // Check wall collisions using grid-based collision detection
-        const newX = this.player.x + dx;
-        const newY = this.player.y + dy;
-        const playerRadius = 8;
+        if (this.keys['KeyW'] || this.keys['ArrowUp']) forward += 1;
+        if (this.keys['KeyS'] || this.keys['ArrowDown']) forward -= 1;
+        if (this.keys['KeyD']) strafe += 1;
+        if (this.keys['KeyA']) strafe -= 1;
 
-        // Check X movement
-        if (!this.checkGridCollision(newX, this.player.y, playerRadius)) {
-            this.player.x = newX;
-        }
-        
-        // Check Y movement
-        if (!this.checkGridCollision(this.player.x, newY, playerRadius)) {
-            this.player.y = newY;
+        if (forward !== 0 || strafe !== 0) {
+            const len = Math.hypot(forward, strafe);
+            forward /= len;
+            strafe /= len;
+
+            const speed = (this.keys['ShiftLeft'] || this.keys['ShiftRight'])
+                ? this.player.sprintSpeed
+                : this.player.walkSpeed;
+
+            const cos = Math.cos(this.player.angle);
+            const sin = Math.sin(this.player.angle);
+
+            const dx = (cos * forward - sin * strafe) * speed * dt;
+            const dy = (sin * forward + cos * strafe) * speed * dt;
+
+            const radius = 14;
+            if (!this.checkGridCollision(this.player.x + dx, this.player.y, radius)) {
+                this.player.x += dx;
+            }
+            if (!this.checkGridCollision(this.player.x, this.player.y + dy, radius)) {
+                this.player.y += dy;
+            }
+
+            // Head-bob while moving
+            this.player.bobPhase += dt * (speed > this.player.walkSpeed ? 13 : 9);
+            this.player.bobAmount = Math.min(1, this.player.bobAmount + dt * 6);
+        } else {
+            this.player.bobAmount = Math.max(0, this.player.bobAmount - dt * 6);
         }
     }
 
     checkGridCollision(x, y, radius) {
-        // Check collision with grid-based map
-        const mapX = Math.floor(x / this.TILE_SIZE);
-        const mapY = Math.floor(y / this.TILE_SIZE);
-        
-        // Check bounds
-        if (mapX < 0 || mapX >= this.MAP_WIDTH || mapY < 0 || mapY >= this.MAP_HEIGHT) {
-            return true;
+        const points = [
+            [x - radius, y - radius],
+            [x + radius, y - radius],
+            [x - radius, y + radius],
+            [x + radius, y + radius]
+        ];
+
+        for (const [px, py] of points) {
+            const mapX = Math.floor(px / this.TILE_SIZE);
+            const mapY = Math.floor(py / this.TILE_SIZE);
+
+            if (mapX < 0 || mapX >= this.MAP_WIDTH || mapY < 0 || mapY >= this.MAP_HEIGHT) {
+                return true;
+            }
+
+            const cell = this.map[mapY][mapX];
+            if (cell === 1) return true;
+
+            if (cell === 2) {
+                const door = this.doors.find(d => d.mapX === mapX && d.mapY === mapY);
+                if (door && (door.locked || door.openProgress < 0.7)) {
+                    return true;
+                }
+            }
         }
-        
-        // Check the main tile
-        if (this.map[mapY][mapX] === 1) {
-            return true;
-        }
-        
-        // Check doors
-        if (this.map[mapY][mapX] === 2) {
-            const door = this.doors.find(d => d.mapX === mapX && d.mapY === mapY);
-            if (door && door.locked) {
+
+        // Keep player from walking directly inside puzzle station pedestals
+        for (const station of this.puzzleStations) {
+            const sx = station.mapX * this.TILE_SIZE + this.TILE_SIZE / 2;
+            const sy = station.mapY * this.TILE_SIZE + this.TILE_SIZE / 2;
+            if (Math.hypot(x - sx, y - sy) < 22) {
                 return true;
             }
         }
-        
-        // Check surrounding tiles for corner collisions
-        const corners = [
-            { x: x - radius, y: y - radius },
-            { x: x + radius, y: y - radius },
-            { x: x - radius, y: y + radius },
-            { x: x + radius, y: y + radius }
-        ];
-        
-        for (let corner of corners) {
-            const cornerMapX = Math.floor(corner.x / this.TILE_SIZE);
-            const cornerMapY = Math.floor(corner.y / this.TILE_SIZE);
-            
-            if (cornerMapX >= 0 && cornerMapX < this.MAP_WIDTH && 
-                cornerMapY >= 0 && cornerMapY < this.MAP_HEIGHT) {
-                
-                if (this.map[cornerMapY][cornerMapX] === 1) {
-                    return true;
-                }
-                
-                if (this.map[cornerMapY][cornerMapX] === 2) {
-                    const door = this.doors.find(d => d.mapX === cornerMapX && d.mapY === cornerMapY);
-                    if (door && door.locked) {
-                        return true;
-                    }
-                }
-            }
-        }
-        
-        return false;
-    }
 
-    // Enhanced raycasting algorithm with texture coordinate calculation
-    castRay(angle) {
-        let sin = Math.sin(angle);
-        let cos = Math.cos(angle);
-        
-        // Prevent division by zero
-        if (Math.abs(cos) < 0.0001) cos = cos < 0 ? -0.0001 : 0.0001;
-        if (Math.abs(sin) < 0.0001) sin = sin < 0 ? -0.0001 : 0.0001;
-        
-        let x = this.player.x;
-        let y = this.player.y;
-        
-        const deltaX = Math.abs(1 / cos);
-        const deltaY = Math.abs(1 / sin);
-        
-        const mapX = Math.floor(x / this.TILE_SIZE);
-        const mapY = Math.floor(y / this.TILE_SIZE);
-        
-        let stepX, stepY;
-        let sideDistX, sideDistY;
-        
-        if (cos < 0) {
-            stepX = -1;
-            sideDistX = (x / this.TILE_SIZE - mapX) * deltaX;
-        } else {
-            stepX = 1;
-            sideDistX = (mapX + 1.0 - x / this.TILE_SIZE) * deltaX;
-        }
-        
-        if (sin < 0) {
-            stepY = -1;
-            sideDistY = (y / this.TILE_SIZE - mapY) * deltaY;
-        } else {
-            stepY = 1;
-            sideDistY = (mapY + 1.0 - y / this.TILE_SIZE) * deltaY;
-        }
-        
-        let hit = false;
-        let side = 0; // 0 = X-side, 1 = Y-side
-        let currentMapX = mapX;
-        let currentMapY = mapY;
-        let distance = 0;
-        let wallType = 1;
-        let hitX, hitY; // For texture coordinates
-        
-        // DDA algorithm
-        let iterations = 0;
-        const maxIterations = Math.max(this.MAP_WIDTH, this.MAP_HEIGHT) * 2;
-        
-        while (!hit && iterations < maxIterations) {
-            iterations++;
-            
-            if (sideDistX < sideDistY) {
-                sideDistX += deltaX;
-                currentMapX += stepX;
-                side = 0;
-            } else {
-                sideDistY += deltaY;
-                currentMapY += stepY;
-                side = 1;
-            }
-            
-            // Check bounds
-            if (currentMapX < 0 || currentMapX >= this.MAP_WIDTH || 
-                currentMapY < 0 || currentMapY >= this.MAP_HEIGHT) {
-                hit = true;
-                wallType = 1;
-            } else {
-                const cell = this.map[currentMapY][currentMapX];
-                if (cell === 1) {
-                    hit = true;
-                    wallType = this.wallTypes && this.wallTypes[currentMapY] && this.wallTypes[currentMapY][currentMapX] 
-                              ? this.wallTypes[currentMapY][currentMapX] : 1;
-                } else if (cell === 2) {
-                    // Check if door is locked
-                    const door = this.doors.find(d => d.mapX === currentMapX && d.mapY === currentMapY);
-                    if (door && door.locked) {
-                        hit = true;
-                        wallType = 3; // Door type
-                    }
-                }
-            }
-        }
-        
-        // Calculate distance and hit position for texture mapping
-        if (side === 0) {
-            distance = (currentMapX - x / this.TILE_SIZE + (1 - stepX) / 2) / cos;
-            hitY = y + distance * sin;
-        } else {
-            distance = (currentMapY - y / this.TILE_SIZE + (1 - stepY) / 2) / sin;
-            hitX = x + distance * cos;
-        }
-        
-        distance = Math.abs(distance * this.TILE_SIZE);
-        
-        // Calculate texture coordinate
-        let textureX;
-        if (side === 0) {
-            textureX = hitY % this.TILE_SIZE;
-        } else {
-            textureX = hitX % this.TILE_SIZE;
-        }
-        
-        // Normalize texture coordinate to [0, 1]
-        textureX = textureX / this.TILE_SIZE;
-        if (textureX < 0) textureX += 1;
-        
-        // Clamp distance to prevent rendering issues
-        distance = Math.max(1, Math.min(distance, this.MAX_DEPTH));
-        
-        return {
-            distance: distance,
-            side: side,
-            wallType: wallType,
-            mapX: currentMapX,
-            mapY: currentMapY,
-            textureX: textureX
-        };
+        return false;
     }
 
     checkItemCollisions() {
@@ -1185,1281 +976,872 @@ class DoomChemistryGame {
             const item = this.items[i];
             const itemX = item.mapX * this.TILE_SIZE + this.TILE_SIZE / 2;
             const itemY = item.mapY * this.TILE_SIZE + this.TILE_SIZE / 2;
-            
-            const distance = Math.sqrt(
-                Math.pow(this.player.x - itemX, 2) + 
-                Math.pow(this.player.y - itemY, 2)
-            );
 
-            if (distance < 30) {
+            if (Math.hypot(this.player.x - itemX, this.player.y - itemY) < 34) {
                 if (item.type === 'health') {
-                    this.player.health = Math.min(100, this.player.health + item.value);
-                    this.playSound(440, 300, 'sine'); // Happy pickup sound
+                    if (this.player.health < this.player.maxHealth) {
+                        this.player.health = Math.min(this.player.maxHealth, this.player.health + item.value);
+                        this.showTemporaryMessage(`💚 +${item.value} Health Restored!`, '#00ff88');
+                    } else {
+                        this.score += 50;
+                        this.showTemporaryMessage('💚 Full Health! +50 Bonus Points!', '#00ff88');
+                    }
+                    this.healFlash = 0.6;
+                    this.playSound(520, 180, 'sine');
+                    setTimeout(() => this.playSound(740, 180, 'sine'), 90);
                 } else if (item.type === 'key') {
                     this.player.keys += item.value;
-                    this.playSound(880, 200, 'triangle'); // Key pickup sound
+                    this.score += 100;
+                    this.healFlash = 0.4;
+                    this.playSound(880, 150, 'triangle');
+                    setTimeout(() => this.playSound(1174, 220, 'triangle'), 100);
+                    this.showTemporaryMessage('🗝️ Master Lab Keycard Acquired! Press E at any locked door to override it (+100 pts)', '#ffd700');
                 }
                 this.items.splice(i, 1);
-                this.createExplosion(itemX, itemY, '#ffff00');
-                
-                // Show encouraging message
-                if (item.type === 'health') {
-                    this.showTemporaryMessage('💚 Health Restored! Feeling refreshed!', '#00ff00');
-                } else {
-                    this.showTemporaryMessage('🗝️ Key Acquired! One step closer to freedom!', '#ffff00');
-                }
             }
         }
     }
 
-    updatePuzzleStations() {
-        // Activate puzzle stations based on progress
-        for (let station of this.puzzleStations) {
-            if (station.puzzleId <= this.puzzlesSolved + 1) {
-                station.active = true;
+    updateHoveredTarget() {
+        const interactRange = 95;
+        let best = null;
+        let bestDist = interactRange;
+
+        // Check unsolved puzzle stations
+        for (const station of this.puzzleStations) {
+            if (station.solved) continue;
+            const sx = station.mapX * this.TILE_SIZE + this.TILE_SIZE / 2;
+            const sy = station.mapY * this.TILE_SIZE + this.TILE_SIZE / 2;
+            const d = Math.hypot(this.player.x - sx, this.player.y - sy);
+            if (d < bestDist && this.hasLineOfSight(this.player.x, this.player.y, sx, sy)) {
+                bestDist = d;
+                best = { kind: 'station', obj: station, dist: d };
             }
         }
+
+        // Check locked doors if no station is closer
+        if (!best) {
+            for (const door of this.doors) {
+                if (!door.locked) continue;
+                const dx = door.mapX * this.TILE_SIZE + this.TILE_SIZE / 2;
+                const dy = door.mapY * this.TILE_SIZE + this.TILE_SIZE / 2;
+                const d = Math.hypot(this.player.x - dx, this.player.y - dy);
+                if (d < 85) {
+                    best = { kind: 'door', obj: door, dist: d };
+                    break;
+                }
+            }
+        }
+
+        this.hoveredTarget = best;
     }
 
     interact() {
-        // Check if near a puzzle station
-        for (let station of this.puzzleStations) {
-            if (station.active) {
-                const stationX = station.mapX * this.TILE_SIZE + this.TILE_SIZE / 2;
-                const stationY = station.mapY * this.TILE_SIZE + this.TILE_SIZE / 2;
-                
-                const distance = Math.sqrt(
-                    Math.pow(this.player.x - stationX, 2) + 
-                    Math.pow(this.player.y - stationY, 2)
-                );
+        this.updateHoveredTarget();
+        if (!this.hoveredTarget) {
+            this.playSound(200, 90, 'sawtooth', 0.04);
+            return;
+        }
 
-                if (distance < 50) {
-                    // Play interaction sound
-                    this.playSound(660, 150, 'triangle');
-                    this.showPuzzle(station.puzzleId);
-                    return;
-                }
+        if (this.hoveredTarget.kind === 'station') {
+            this.playSound(660, 120, 'triangle');
+            this.showPuzzle(this.hoveredTarget.obj.puzzleId);
+            return;
+        }
+
+        if (this.hoveredTarget.kind === 'door') {
+            const door = this.hoveredTarget.obj;
+            if (this.player.keys > 0) {
+                this.player.keys--;
+                door.locked = false;
+                this.playSound(784, 150, 'triangle');
+                setTimeout(() => this.playSound(1047, 250, 'triangle'), 120);
+                this.showTemporaryMessage(`🔓 Keycard Override! ${door.label} unlocked!`, '#00ff88');
+            } else {
+                this.playSound(180, 150, 'sawtooth', 0.06);
+                this.showTemporaryMessage(`🔒 ${door.label} is locked! Solve Chemistry Station #${door.puzzleId} (or use a Keycard).`, '#ff6b6b');
             }
         }
-        
-        // Play "nothing to interact with" sound
-        this.playSound(220, 100, 'sawtooth');
     }
+
+    // ==================== PUZZLES & QUIZZES ====================
 
     showPuzzle(puzzleId) {
         const puzzle = this.chemistryPuzzles.find(p => p.id === puzzleId);
         if (!puzzle) return;
 
         this.currentPuzzle = puzzle;
-        
+        this.isSubmittingAnswer = false;
+        this.keys = {}; // Stop movement
+
         document.getElementById('puzzleTitle').textContent = puzzle.title;
-        
+
         let content = `<div class="puzzle-question">${puzzle.question}</div>`;
-        content += '<div class="number-key-hint" style="text-align: center; margin: 10px 0; color: #4ecdc4; font-size: 14px; font-weight: bold;">';
-        content += '🎮 Press number keys 1-4 to select your answer instantly! 🎮';
-        content += '</div>';
+        content += '<div class="number-key-hint">Press keys 1–4 or click an option to answer</div>';
         content += '<div class="puzzle-options">';
-        
         puzzle.options.forEach((option, index) => {
             content += `<div class="puzzle-option" data-index="${index}">
-                <span class="option-number">${index + 1}</span> ${option}
+                <span class="option-number">${index + 1}</span>
+                <span>${option}</span>
             </div>`;
         });
-        
         content += '</div>';
-        
-        document.getElementById('puzzleContent').innerHTML = content;
-        
-        // Add fun fact if available
+        content += '<div id="puzzleFeedback" class="puzzle-feedback" style="display:none;"></div>';
+
         if (puzzle.funFact) {
-            const funFactDiv = document.createElement('div');
-            funFactDiv.style.cssText = `
-                background: linear-gradient(45deg, #4ecdc4, #45b7d1);
-                color: white;
-                padding: 10px;
-                border-radius: 10px;
-                margin: 15px 0;
-                font-size: 14px;
-                text-align: center;
-                border: 2px solid #4ecdc4;
-                animation: fun-fact-glow 2s ease-in-out infinite alternate;
-            `;
-            funFactDiv.innerHTML = `<strong>💡 Did you know?</strong><br>${puzzle.funFact}`;
-            document.getElementById('puzzleContent').appendChild(funFactDiv);
-            
-            // Add fun fact animation
-            const style = document.createElement('style');
-            style.textContent = `
-                @keyframes fun-fact-glow {
-                    0% { box-shadow: 0 0 10px rgba(78, 205, 196, 0.3); }
-                    100% { box-shadow: 0 0 20px rgba(78, 205, 196, 0.6); }
-                }
-            `;
-            document.head.appendChild(style);
+            content += `<div class="puzzle-fun-fact"><strong>💡 Lab Note:</strong> ${puzzle.funFact}</div>`;
         }
+
+        document.getElementById('puzzleContent').innerHTML = content;
+
+        const submitBtn = document.getElementById('submitAnswer');
+        if (submitBtn) submitBtn.disabled = false;
+
         const puzzleModal = document.getElementById('puzzleModal');
-        if (!puzzleModal) {
-            console.error('puzzleModal element not found in DOM!');
-            return;
-        }
-        
         puzzleModal.style.display = 'block';
-        // Puzzle modal displayed
-        
-        // Ensure the modal can receive focus for keyboard events
         puzzleModal.setAttribute('tabindex', '-1');
-        
-        // Temporarily release pointer lock for quiz interaction
+
         if (document.pointerLockElement) {
             document.exitPointerLock();
         }
-        
         puzzleModal.focus();
     }
-    
+
     selectPuzzleOption(index) {
-        // selectPuzzleOption called
-        
-        // Clear previous selections
-        const allOptions = document.querySelectorAll('.puzzle-option');
-        // Found puzzle options
-        allOptions.forEach(opt => {
-            opt.classList.remove('selected');
-        });
-        
-        // Select the chosen option
-        const targetOption = document.querySelector(`.puzzle-option[data-index="${index}"]`);
-        // Target option found
-        if (targetOption) {
-            targetOption.classList.add('selected');
-            // Option selected successfully
-            // Play selection sound
-            this.playSound(600, 100, 'square');
-        } else {
-            console.warn(`No option found with data-index: ${index}`);
+        document.querySelectorAll('.puzzle-option').forEach(opt => opt.classList.remove('selected'));
+        const target = document.querySelector(`.puzzle-option[data-index="${index}"]`);
+        if (target) {
+            target.classList.add('selected');
+            this.playSound(580, 70, 'square', 0.05);
         }
     }
 
     submitPuzzleAnswer() {
-        if (!this.currentPuzzle) return;
+        if (!this.currentPuzzle || this.isSubmittingAnswer) return;
 
         const selectedOption = document.querySelector('.puzzle-option.selected');
         if (!selectedOption) {
-            return; // Silently fail for number key system - no alert needed
+            this.showTemporaryMessage('Select an option (1–4) first!', '#ffd700');
+            return;
         }
 
-        const selectedIndex = parseInt(selectedOption.dataset.index);
-        const isCorrect = selectedIndex === this.currentPuzzle.correct;
+        this.isSubmittingAnswer = true;
+        const submitBtn = document.getElementById('submitAnswer');
+        if (submitBtn) submitBtn.disabled = true;
 
-        // Show feedback
-        document.querySelectorAll('.puzzle-option').forEach((option, index) => {
-            if (index === this.currentPuzzle.correct) {
-                option.classList.add('correct');
-            } else if (index === selectedIndex && !isCorrect) {
-                option.classList.add('incorrect');
+        const selectedIndex = parseInt(selectedOption.dataset.index, 10);
+        const puzzle = this.currentPuzzle;
+        const isCorrect = selectedIndex === puzzle.correct;
+
+        document.querySelectorAll('.puzzle-option').forEach((opt, idx) => {
+            if (idx === puzzle.correct) {
+                opt.classList.add('correct');
+            } else if (idx === selectedIndex && !isCorrect) {
+                opt.classList.add('incorrect');
             }
         });
 
-        setTimeout(() => {
-            if (isCorrect) {
-                this.solvePuzzle(this.currentPuzzle);
+        const feedbackEl = document.getElementById('puzzleFeedback');
+        if (isCorrect) {
+            if (feedbackEl) {
+                feedbackEl.style.display = 'block';
+                feedbackEl.className = 'puzzle-feedback feedback-correct';
+                feedbackEl.innerHTML = `✅ <strong>Correct!</strong> +${puzzle.reward} pts — ${puzzle.explanation}`;
             }
-            this.closePuzzle();
-        }, 2000);
+            this.solvePuzzle(puzzle);
+            setTimeout(() => this.closePuzzle(), 1800);
+        } else {
+            this.player.health = Math.max(0, this.player.health - 15);
+            this.damageFlash = 0.85;
+            this.playSound(190, 220, 'sawtooth', 0.08);
+            setTimeout(() => this.playSound(140, 260, 'sawtooth', 0.08), 140);
+
+            if (feedbackEl) {
+                feedbackEl.style.display = 'block';
+                feedbackEl.className = 'puzzle-feedback feedback-incorrect';
+                feedbackEl.innerHTML = `❌ <strong>Lab Hazard! (-15 HP)</strong> ${puzzle.explanation}`;
+            }
+
+            setTimeout(() => {
+                this.closePuzzle();
+                if (this.player.health <= 0 && !this.gameOver) {
+                    this.gameOver = true;
+                    this.showGameOverScreen();
+                }
+            }, 2200);
+        }
     }
 
     solvePuzzle(puzzle) {
+        const station = this.puzzleStations.find(s => s.puzzleId === puzzle.id);
+        if (station && station.solved) return; // Guard against double credit
+
+        if (station) station.solved = true;
         this.puzzlesSolved++;
         this.score += puzzle.reward;
-        
-        // Play success sound sequence
-        this.playSound(523, 150); // C
-        setTimeout(() => this.playSound(659, 150), 100); // E
-        setTimeout(() => this.playSound(784, 150), 200); // G
-        setTimeout(() => this.playSound(1047, 300), 300); // High C
-        
-        // Create celebration effects
+
+        // Success chord
+        this.playSound(523, 130, 'triangle');
+        setTimeout(() => this.playSound(659, 130, 'triangle'), 90);
+        setTimeout(() => this.playSound(784, 150, 'triangle'), 180);
+        setTimeout(() => this.playSound(1047, 260, 'triangle'), 270);
+
         this.createConfetti();
         this.createCelebrationFlash();
-        
-        // Unlock corresponding door
+
+        // Unlock linked door
         const door = this.doors.find(d => d.puzzleId === puzzle.id);
-        if (door) {
+        if (door && door.locked) {
             door.locked = false;
-            const doorX = door.mapX * this.TILE_SIZE + this.TILE_SIZE / 2;
-            const doorY = door.mapY * this.TILE_SIZE + this.TILE_SIZE / 2;
-            this.createExplosion(doorX, doorY, '#00ff00');
+            this.showTemporaryMessage(`🔓 ${door.label} Unlocked! (${this.puzzlesSolved}/${this.totalPuzzles} solved)`, '#00ff88');
         }
 
-        // Deactivate puzzle station
-        const station = this.puzzleStations.find(s => s.puzzleId === puzzle.id);
-        if (station) {
-            station.active = false;
-            const stationX = station.mapX * this.TILE_SIZE + this.TILE_SIZE / 2;
-            const stationY = station.mapY * this.TILE_SIZE + this.TILE_SIZE / 2;
-            this.createExplosion(stationX, stationY, '#ffff00');
-        }
-
-        // Show success message with celebration
-        const successMessages = [
-            'Outstanding work, scientist! 🥽',
-            'Brilliant deduction! 🧠',
-            'Chemistry mastery achieved! ⚗️',
-            'Molecular genius at work! 🧬',
-            'Lab excellence confirmed! 🔬',
-            'Scientific prowess unleashed! 🚀'
-        ];
-        const randomMessage = successMessages[Math.floor(Math.random() * successMessages.length)];
-        
-        this.showSuccessMessage(`🎉 Correct! ${puzzle.explanation}\n🏆 Reward: ${puzzle.reward} points\n✨ ${randomMessage}`);
-        
-        // Show chemistry pun after success
-        setTimeout(() => {
-            this.showChemistryPun();
-        }, 2000);
+        setTimeout(() => this.showChemistryPun(), 2400);
     }
 
     closePuzzle() {
-        document.getElementById('puzzleModal').style.display = 'none';
+        const puzzleModal = document.getElementById('puzzleModal');
+        if (puzzleModal) puzzleModal.style.display = 'none';
         this.currentPuzzle = null;
-        
-        // Re-enable pointer lock for game movement
-        if (this.gameStarted && this.canvas) {
-            setTimeout(() => {
-                this.canvas.requestPointerLock();
-            }, 100);
+        this.isSubmittingAnswer = false;
+
+        if (this.gameStarted && !this.gameWon && !this.gameOver) {
+            setTimeout(() => this.requestPointerLockSafe(), 80);
         }
-        
-        
-        // Clear option states
-        document.querySelectorAll('.puzzle-option').forEach(option => {
-            option.classList.remove('selected', 'correct', 'incorrect');
-        });
     }
 
-    toggleInstructions() {
-        const instructions = document.getElementById('gameInstructions');
-        instructions.style.display = instructions.style.display === 'none' ? 'block' : 'none';
-    }
-
-    updateHUD() {
-        document.getElementById('score').textContent = this.score;
-        document.getElementById('puzzlesSolved').textContent = this.puzzlesSolved;
-        document.getElementById('keysFound').textContent = this.player.keys;
-        
-        const minutes = Math.floor(this.gameTime / 60);
-        const seconds = this.gameTime % 60;
-        document.getElementById('gameTime').textContent = 
-            `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-        
-        const healthPercent = (this.player.health / 100) * 100;
-        document.getElementById('healthFill').style.width = `${healthPercent}%`;
-    }
+    // ==================== 3D RAYCASTING RENDERER ====================
 
     render() {
-        // Clear canvas
-        this.ctx.fillStyle = '#222';
-        this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        if (!this.gameStarted) {
+            this.ctx.fillStyle = '#090d10';
+            this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+            return;
+        }
 
-        if (!this.gameStarted) return;
-
-        // Render 3D view using proper raycasting
         this.render3DView();
-        this.renderHUD3D();
+        this.renderOverlays();
         this.renderMinimap();
     }
 
     render3DView() {
-        const halfHeight = this.canvas.height / 2;
-        
-        // Initialize clipping arrays (like DOOM's floorclip/ceilingclip)
-        this.floorClip = new Array(this.canvas.width).fill(this.canvas.height);
-        this.ceilingClip = new Array(this.canvas.width).fill(-1);
-        
-        // Optimized rendering with better performance
-        const renderWidth = Math.min(this.canvas.width, 320); // Balanced quality/performance
-        const step = this.canvas.width / renderWidth;
-        
-        // Cast rays for each vertical strip of the screen
-        for (let i = 0; i < renderWidth; i++) {
-            const x = Math.floor(i * step);
-            const rayAngle = this.player.angle - this.HALF_FOV + (i / renderWidth) * this.FOV;
-            const ray = this.castRay(rayAngle);
-            
-            // Fix fisheye effect
-            const correctedDistance = ray.distance * Math.cos(rayAngle - this.player.angle);
-            
-            // Skip if too far (performance optimization)
-            if (correctedDistance > this.MAX_DEPTH) {
-                this.ctx.fillStyle = '#000';
-                this.ctx.fillRect(x, 0, Math.ceil(step), this.canvas.height);
+        const w = this.RENDER_WIDTH;
+        const h = this.RENDER_HEIGHT;
+        const pixels = this.framePixels;
+        const texSize = this.TEXTURE_SIZE;
+        const texMask = texSize - 1;
+
+        const posX = this.player.x / this.TILE_SIZE;
+        const posY = this.player.y / this.TILE_SIZE;
+        const dirX = Math.cos(this.player.angle);
+        const dirY = Math.sin(this.player.angle);
+        const planeX = -dirY * this.PLANE_LEN;
+        const planeY = dirX * this.PLANE_LEN;
+
+        // Vertical projection scale so 1x1 tiles have square aspect ratio
+        const projScale = w / (2 * this.PLANE_LEN);
+        const bobOffset = Math.sin(this.player.bobPhase) * 3.5 * this.player.bobAmount;
+        const horizonY = Math.floor(h / 2 + bobOffset);
+
+        const floorTex = this.textureData.labFloor;
+        const ceilTex = this.textureData.ceiling;
+
+        const rayDirX0 = dirX - planeX;
+        const rayDirY0 = dirY - planeY;
+        const rayDirX1 = dirX + planeX;
+        const rayDirY1 = dirY + planeY;
+
+        // 1. FLOOR & CEILING CASTING (scanline-by-scanline)
+        for (let y = 0; y < h; y++) {
+            const isFloor = y >= horizonY;
+            const p = isFloor ? (y - horizonY) : (horizonY - y);
+
+            if (p === 0) {
+                const rowOff = y * w * 4;
+                for (let x = 0; x < w; x++) {
+                    const idx = rowOff + x * 4;
+                    pixels[idx] = 16;
+                    pixels[idx + 1] = 20;
+                    pixels[idx + 2] = 24;
+                    pixels[idx + 3] = 255;
+                }
                 continue;
             }
-            
-            // Calculate wall height on screen using DOOM-style projection
-            const wallScreenHeight = (this.WALL_HEIGHT / correctedDistance) * this.PROJECTION_DIST;
-            
-            // Calculate wall top and bottom positions relative to horizon
-            const horizonY = halfHeight - (this.VIEWZ / correctedDistance) * this.PROJECTION_DIST;
-            const wallTop = Math.max(0, horizonY - wallScreenHeight / 2);
-            const wallBottom = Math.min(this.canvas.height, horizonY + wallScreenHeight / 2);
-            
-            // Update clipping arrays
-            for (let clipX = x; clipX < Math.min(this.canvas.width, x + Math.ceil(step)); clipX++) {
-                this.ceilingClip[clipX] = Math.max(this.ceilingClip[clipX], wallTop);
-                this.floorClip[clipX] = Math.min(this.floorClip[clipX], wallBottom);
-            }
-            
-            // Apply lighting based on distance and wall side
-            const lightFactor = Math.max(0.1, Math.min(1, 1 - correctedDistance / this.MAX_DEPTH));
-            const sideFactor = ray.side === 0 ? 1 : 0.75;
-            const totalLightFactor = lightFactor * sideFactor;
-            
-            // Draw ceiling above wall
-            if (wallTop > 0) {
-                this.renderCeilingColumn(x, step, 0, wallTop);
-            }
-            
-            // Draw wall with optimized rendering
-            this.drawOptimizedWall(x, step, wallTop, wallBottom, ray, totalLightFactor);
-            
-            // Draw floor below wall using DOOM-style perspective
-            if (wallBottom < this.canvas.height) {
-                this.renderFloorColumn(x, step, wallBottom, this.canvas.height, rayAngle, correctedDistance);
+
+            const rowDistance = (0.5 * projScale) / p;
+            const shade = Math.max(0.15, Math.min(1.0, 1.0 - rowDistance / this.MAX_DEPTH));
+            const floorStepX = (rowDistance * (rayDirX1 - rayDirX0)) / w;
+            const floorStepY = (rowDistance * (rayDirY1 - rayDirY0)) / w;
+            let floorX = posX + rowDistance * rayDirX0;
+            let floorY = posY + rowDistance * rayDirY0;
+
+            const tex = isFloor ? floorTex : ceilTex;
+            const rowOff = y * w * 4;
+
+            for (let x = 0; x < w; x++) {
+                const tx = Math.floor(floorX * texSize) & texMask;
+                const ty = Math.floor(floorY * texSize) & texMask;
+                const tIdx = (ty * texSize + tx) * 4;
+                const pIdx = rowOff + x * 4;
+
+                pixels[pIdx] = tex[tIdx] * shade;
+                pixels[pIdx + 1] = tex[tIdx + 1] * shade;
+                pixels[pIdx + 2] = tex[tIdx + 2] * shade;
+                pixels[pIdx + 3] = 255;
+
+                floorX += floorStepX;
+                floorY += floorStepY;
             }
         }
+
+        // 2. WALL RAYCASTING (DDA)
+        for (let x = 0; x < w; x++) {
+            const cameraX = (2 * x) / w - 1;
+            const rayDirX = dirX + planeX * cameraX;
+            const rayDirY = dirY + planeY * cameraX;
+
+            let mapX = Math.floor(posX);
+            let mapY = Math.floor(posY);
+
+            const deltaDistX = rayDirX === 0 ? 1e30 : Math.abs(1 / rayDirX);
+            const deltaDistY = rayDirY === 0 ? 1e30 : Math.abs(1 / rayDirY);
+
+            let stepX, stepY, sideDistX, sideDistY;
+            if (rayDirX < 0) {
+                stepX = -1;
+                sideDistX = (posX - mapX) * deltaDistX;
+            } else {
+                stepX = 1;
+                sideDistX = (mapX + 1.0 - posX) * deltaDistX;
+            }
+            if (rayDirY < 0) {
+                stepY = -1;
+                sideDistY = (posY - mapY) * deltaDistY;
+            } else {
+                stepY = 1;
+                sideDistY = (mapY + 1.0 - posY) * deltaDistY;
+            }
+
+            let hit = false;
+            let side = 0;
+            let wallType = 1;
+            let doorSlide = 0;
+            let steps = 0;
+
+            while (!hit && steps < 32) {
+                steps++;
+                if (sideDistX < sideDistY) {
+                    sideDistX += deltaDistX;
+                    mapX += stepX;
+                    side = 0;
+                } else {
+                    sideDistY += deltaDistY;
+                    mapY += stepY;
+                    side = 1;
+                }
+
+                if (mapX < 0 || mapX >= this.MAP_WIDTH || mapY < 0 || mapY >= this.MAP_HEIGHT) {
+                    hit = true;
+                    wallType = 1;
+                    break;
+                }
+
+                const cell = this.map[mapY][mapX];
+                if (cell === 1) {
+                    hit = true;
+                    wallType = (this.wallTypes[mapY] && this.wallTypes[mapY][mapX]) || 1;
+                } else if (cell === 2) {
+                    const door = this.doors.find(d => d.mapX === mapX && d.mapY === mapY);
+                    if (door && (door.locked || door.openProgress < 0.98)) {
+                        hit = true;
+                        wallType = 3;
+                        doorSlide = door.openProgress;
+                    }
+                }
+            }
+
+            const perpWallDist = Math.max(0.05, side === 0 ? (sideDistX - deltaDistX) : (sideDistY - deltaDistY));
+            this.zBuffer[x] = perpWallDist;
+
+            const lineHeight = Math.floor(projScale / perpWallDist);
+            const slidePixels = Math.floor(lineHeight * doorSlide);
+            const rawStart = Math.floor(horizonY - lineHeight / 2);
+            const rawEnd = Math.floor(horizonY + lineHeight / 2) - slidePixels;
+
+            const drawStart = Math.max(0, rawStart);
+            const drawEnd = Math.min(h - 1, rawEnd);
+
+            let wallX = side === 0 ? (posY + perpWallDist * rayDirY) : (posX + perpWallDist * rayDirX);
+            wallX -= Math.floor(wallX);
+
+            let texX = Math.floor(wallX * texSize);
+            if ((side === 0 && rayDirX > 0) || (side === 1 && rayDirY < 0)) {
+                texX = texSize - texX - 1;
+            }
+            texX &= texMask;
+
+            const tex = wallType === 3
+                ? this.textureData.door
+                : (wallType === 2 ? this.textureData.brick : this.textureData.labWall);
+
+            const fog = Math.max(0.18, Math.min(1.0, 1.0 - perpWallDist / this.MAX_DEPTH));
+            const sideShade = side === 1 ? 0.78 : 1.0;
+            const shade = fog * sideShade;
+
+            const step = texSize / lineHeight;
+            let texPos = (drawStart - rawStart + slidePixels) * step;
+
+            for (let y = drawStart; y <= drawEnd; y++) {
+                const texY = Math.floor(texPos) & texMask;
+                texPos += step;
+                const tIdx = (texY * texSize + texX) * 4;
+                const pIdx = (y * w + x) * 4;
+
+                pixels[pIdx] = tex[tIdx] * shade;
+                pixels[pIdx + 1] = tex[tIdx + 1] * shade;
+                pixels[pIdx + 2] = tex[tIdx + 2] * shade;
+                pixels[pIdx + 3] = 255;
+            }
+        }
+
+        // 3. SPRITE RENDERING (Z-buffered, camera-space matrix transform)
+        this.renderSpritesToBuffer(posX, posY, dirX, dirY, planeX, planeY, projScale, horizonY);
+
+        // Blit pixel buffer to main canvas
+        this.renderCtx.putImageData(this.frameImageData, 0, 0);
+        this.ctx.imageSmoothingEnabled = false;
+        this.ctx.drawImage(this.renderCanvas, 0, 0, this.canvas.width, this.canvas.height);
     }
-    
-    drawTexturedCeiling(x, step, wallTop) {
-        const ceilingHeight = Math.max(0, wallTop);
-        if (ceilingHeight <= 0) return;
-        
-        // Simple ceiling texture mapping
-        const texture = this.textures.ceiling;
-        if (texture) {
-            this.ctx.drawImage(texture, 
-                0, 0, this.TEXTURE_SIZE, Math.min(this.TEXTURE_SIZE, ceilingHeight * 0.1),
-                x, 0, Math.ceil(step), ceilingHeight
-            );
-        } else {
-            this.ctx.fillStyle = '#1a1a1a';
-            this.ctx.fillRect(x, 0, Math.ceil(step), ceilingHeight);
+
+    renderSpritesToBuffer(posX, posY, dirX, dirY, planeX, planeY, projScale, horizonY) {
+        const w = this.RENDER_WIDTH;
+        const h = this.RENDER_HEIGHT;
+        const pixels = this.framePixels;
+        const texSize = this.TEXTURE_SIZE;
+
+        const sprites = [];
+
+        for (const station of this.puzzleStations) {
+            const sx = station.mapX + 0.5;
+            const sy = station.mapY + 0.5;
+            const distSq = (sx - posX) ** 2 + (sy - posY) ** 2;
+            const texKey = station.solved ? `${station.type}Solved` : station.type;
+            sprites.push({
+                x: sx,
+                y: sy,
+                distSq,
+                tex: this.textureData[texKey] || this.textureData.computer,
+                scale: 0.78,
+                vOffset: 0.12
+            });
         }
-    }
-    
-    drawOptimizedWall(x, step, wallTop, wallBottom, ray, lightFactor) {
-        const wallHeight = Math.max(1, wallBottom - wallTop);
-        
-        // Choose color based on wall type (using colors instead of textures for performance)
-        let baseColor;
-        switch (ray.wallType) {
-            case 1:
-                baseColor = [100, 120, 140]; // Lab wall blue-gray
-                break;
-            case 2:
-                baseColor = [120, 80, 60]; // Brick brown
-                break;
-            case 3:
-                baseColor = [140, 60, 60]; // Door red
-                break;
-            default:
-                baseColor = [100, 120, 140];
+
+        const itemFloat = Math.sin(performance.now() * 0.005) * 0.04;
+        for (const item of this.items) {
+            const sx = item.mapX + 0.5;
+            const sy = item.mapY + 0.5;
+            const distSq = (sx - posX) ** 2 + (sy - posY) ** 2;
+            sprites.push({
+                x: sx,
+                y: sy,
+                distSq,
+                tex: item.type === 'health' ? this.textureData.healthPack : this.textureData.keyCard,
+                scale: 0.42,
+                vOffset: 0.28 + itemFloat
+            });
         }
-        
-        // Apply lighting to color
-        const r = Math.floor(baseColor[0] * lightFactor);
-        const g = Math.floor(baseColor[1] * lightFactor);
-        const b = Math.floor(baseColor[2] * lightFactor);
-        
-        this.ctx.fillStyle = `rgb(${r},${g},${b})`;
-        this.ctx.fillRect(x, wallTop, Math.ceil(step), wallHeight);
-        
-        // Add simple texture pattern for visual interest
-        if (lightFactor > 0.3 && wallHeight > 20) {
-            this.addSimplePattern(x, wallTop, step, wallHeight, ray.wallType, lightFactor);
-        }
-    }
-    
-    addSimplePattern(x, y, width, height, wallType, lightFactor) {
-        this.ctx.strokeStyle = `rgba(255, 255, 255, ${lightFactor * 0.1})`;
-        this.ctx.lineWidth = 1;
-        
-        if (wallType === 2) { // Brick pattern
-            const brickHeight = 12;
-            for (let i = 0; i < height; i += brickHeight) {
-                this.ctx.beginPath();
-                this.ctx.moveTo(x, y + i);
-                this.ctx.lineTo(x + width, y + i);
-                this.ctx.stroke();
-            }
-        } else if (wallType === 1) { // Panel lines
-            const panelWidth = Math.max(8, width / 3);
-            for (let i = 0; i < width; i += panelWidth) {
-                this.ctx.beginPath();
-                this.ctx.moveTo(x + i, y);
-                this.ctx.lineTo(x + i, y + height);
-                this.ctx.stroke();
+
+        // Sort far to near
+        sprites.sort((a, b) => b.distSq - a.distSq);
+
+        const invDet = 1.0 / (planeX * dirY - dirX * planeY);
+
+        for (const sp of sprites) {
+            const spriteX = sp.x - posX;
+            const spriteY = sp.y - posY;
+
+            const transformX = invDet * (dirY * spriteX - dirX * spriteY);
+            const transformY = invDet * (-planeY * spriteX + planeX * spriteY);
+
+            if (transformY <= 0.15 || transformY > this.MAX_DEPTH) continue;
+
+            const spriteScreenX = Math.floor((w / 2) * (1 + transformX / transformY));
+            const spriteHeight = Math.abs(Math.floor((projScale / transformY) * sp.scale));
+            const spriteWidth = spriteHeight;
+            const vMoveScreen = Math.floor((projScale / transformY) * sp.vOffset);
+
+            const drawStartY = Math.max(0, Math.floor(-spriteHeight / 2 + horizonY + vMoveScreen));
+            const drawEndY = Math.min(h - 1, Math.floor(spriteHeight / 2 + horizonY + vMoveScreen));
+            const drawStartX = Math.max(0, Math.floor(-spriteWidth / 2 + spriteScreenX));
+            const drawEndX = Math.min(w - 1, Math.floor(spriteWidth / 2 + spriteScreenX));
+
+            const shade = Math.max(0.25, Math.min(1.0, 1.0 - transformY / this.MAX_DEPTH));
+            const tex = sp.tex;
+
+            for (let stripe = drawStartX; stripe <= drawEndX; stripe++) {
+                if (transformY >= this.zBuffer[stripe]) continue;
+
+                const texX = Math.floor(((stripe - (-spriteWidth / 2 + spriteScreenX)) * texSize) / spriteWidth);
+                if (texX < 0 || texX >= texSize) continue;
+
+                for (let y = drawStartY; y <= drawEndY; y++) {
+                    const d = y - vMoveScreen - horizonY + spriteHeight / 2;
+                    const texY = Math.floor((d * texSize) / spriteHeight);
+                    if (texY < 0 || texY >= texSize) continue;
+
+                    const tIdx = (texY * texSize + texX) * 4;
+                    if (tex[tIdx + 3] < 128) continue; // Transparent pixel
+
+                    const pIdx = (y * w + stripe) * 4;
+                    pixels[pIdx] = tex[tIdx] * shade;
+                    pixels[pIdx + 1] = tex[tIdx + 1] * shade;
+                    pixels[pIdx + 2] = tex[tIdx + 2] * shade;
+                    pixels[pIdx + 3] = 255;
+                }
             }
         }
     }
 
-    drawTexturedWall(x, step, wallTop, wallBottom, ray, lightFactor) {
-        const wallHeight = Math.max(1, wallBottom - wallTop);
-        
-        // Choose texture based on wall type
-        let texture;
-        switch (ray.wallType) {
-            case 1:
-                texture = this.textures.labWall;
-                break;
-            case 2:
-                texture = this.textures.brick;
-                break;
-            case 3:
-                texture = this.textures.door;
-                break;
-            default:
-                texture = this.textures.labWall;
+    renderOverlays() {
+        const cx = this.canvas.width / 2;
+        const cy = this.canvas.height / 2;
+
+        // Damage / Heal screen tint
+        if (this.damageFlash > 0) {
+            this.ctx.fillStyle = `rgba(255, 30, 30, ${this.damageFlash * 0.35})`;
+            this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
         }
-        
-        if (texture) {
-            // Calculate texture coordinates
-            const textureX = Math.floor(ray.textureX * this.TEXTURE_SIZE);
-            
-            // Create a temporary canvas for lighting effects
-            const tempCanvas = document.createElement('canvas');
-            tempCanvas.width = Math.ceil(step);
-            tempCanvas.height = wallHeight;
-            const tempCtx = tempCanvas.getContext('2d');
-            
-            // Draw texture strip
-            tempCtx.drawImage(texture,
-                textureX, 0, 1, this.TEXTURE_SIZE,
-                0, 0, Math.ceil(step), wallHeight
-            );
-            
-            // Apply lighting
-            if (lightFactor < 1) {
-                tempCtx.globalCompositeOperation = 'multiply';
-                tempCtx.fillStyle = `rgba(${Math.floor(255 * lightFactor)}, ${Math.floor(255 * lightFactor)}, ${Math.floor(255 * lightFactor)}, 1)`;
-                tempCtx.fillRect(0, 0, Math.ceil(step), wallHeight);
-            }
-            
-            // Draw to main canvas
-            this.ctx.drawImage(tempCanvas, x, Math.max(0, wallTop));
-        } else {
-            // Fallback to solid color
-            let wallColor;
-            switch (ray.wallType) {
-                case 3: // Door
-                    wallColor = { r: 255, g: 100, b: 100 };
-                    break;
-                case 2: // Brick
-                    wallColor = { r: 139, g: 69, b: 19 };
-                    break;
-                default: // Lab wall
-                    wallColor = { r: 176, g: 196, b: 222 };
-            }
-            
-            const finalR = Math.floor(wallColor.r * lightFactor);
-            const finalG = Math.floor(wallColor.g * lightFactor);
-            const finalB = Math.floor(wallColor.b * lightFactor);
-            
-            this.ctx.fillStyle = `rgb(${finalR}, ${finalG}, ${finalB})`;
-            this.ctx.fillRect(x, Math.max(0, wallTop), Math.ceil(step), wallHeight);
+        if (this.healFlash > 0) {
+            this.ctx.fillStyle = `rgba(0, 255, 136, ${this.healFlash * 0.25})`;
+            this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
         }
-    }
-    
-    initializeFloorRendering() {
-        // Precompute perspective scaling for each screen row (like DOOM's yslope[])
-        this.yslope = new Array(this.canvas.height);
-        const halfHeight = this.canvas.height / 2;
-        
-        for (let y = 0; y < this.canvas.height; y++) {
-            const dy = Math.abs(y - halfHeight);
-            if (dy === 0) {
-                this.yslope[y] = 0;
-            } else {
-                // DOOM-style perspective calculation
-                this.yslope[y] = (this.PROJECTION_DIST * this.VIEWZ) / dy;
-            }
-        }
-    }
-    
-    renderFloorColumn(x, step, startY, endY, rayAngle, wallDistance) {
-        const texture = this.textures.labFloor;
-        const stepWidth = Math.ceil(step);
-        
-        // Render floor using DOOM-style horizontal spans
-        for (let y = Math.floor(startY); y < endY; y++) {
-            if (y >= this.canvas.height) break;
-            
-            // Calculate distance to floor point using precomputed yslope
-            const distance = this.yslope[y];
-            if (distance <= 0 || distance > this.MAX_DEPTH) continue;
-            
-            // Calculate world coordinates of floor point
-            const cos = Math.cos(rayAngle);
-            const sin = Math.sin(rayAngle);
-            const worldX = this.player.x + distance * cos;
-            const worldY = this.player.y + distance * sin;
-            
-            // Calculate texture coordinates
-            const textureX = Math.floor(Math.abs(worldX) % this.TEXTURE_SIZE);
-            const textureY = Math.floor(Math.abs(worldY) % this.TEXTURE_SIZE);
-            
-            // Apply distance-based lighting
-            const lightFactor = Math.max(0.1, Math.min(1, 1 - distance / this.MAX_DEPTH));
-            
-            if (texture) {
-                // Get pixel color from texture
-                const canvas = document.createElement('canvas');
-                canvas.width = canvas.height = 1;
-                const ctx = canvas.getContext('2d');
-                ctx.drawImage(texture, textureX, textureY, 1, 1, 0, 0, 1, 1);
-                const imageData = ctx.getImageData(0, 0, 1, 1).data;
-                
-                const r = Math.floor(imageData[0] * lightFactor);
-                const g = Math.floor(imageData[1] * lightFactor);
-                const b = Math.floor(imageData[2] * lightFactor);
-                
-                this.ctx.fillStyle = `rgb(${r},${g},${b})`;
-            } else {
-                // Fallback floor color with lighting
-                const baseColor = [40, 60, 40]; // Dark green floor
-                const r = Math.floor(baseColor[0] * lightFactor);
-                const g = Math.floor(baseColor[1] * lightFactor);
-                const b = Math.floor(baseColor[2] * lightFactor);
-                
-                this.ctx.fillStyle = `rgb(${r},${g},${b})`;
-            }
-            
-            this.ctx.fillRect(x, y, stepWidth, 1);
-        }
-    }
-    
-    renderCeilingColumn(x, step, startY, endY) {
-        const stepWidth = Math.ceil(step);
-        
-        // Simple ceiling rendering
-        this.ctx.fillStyle = '#1a1a1a';
-        this.ctx.fillRect(x, startY, stepWidth, endY - startY);
-    }
-    
-    renderHUD3D() {
-        // Draw puzzle stations and items as 3D sprites
-        this.renderSprites();
-        
-        // Draw crosshair
-        const centerX = this.canvas.width / 2;
-        const centerY = this.canvas.height / 2;
-        const crosshairSize = 10;
-        
-        this.ctx.strokeStyle = '#00ff00';
+
+        // Crisp sci-fi crosshair
+        this.ctx.strokeStyle = this.hoveredTarget ? '#ffd700' : 'rgba(0, 255, 136, 0.85)';
         this.ctx.lineWidth = 2;
+        const gap = 4;
+        const arm = 10;
         this.ctx.beginPath();
-        this.ctx.moveTo(centerX - crosshairSize, centerY);
-        this.ctx.lineTo(centerX + crosshairSize, centerY);
-        this.ctx.moveTo(centerX, centerY - crosshairSize);
-        this.ctx.lineTo(centerX, centerY + crosshairSize);
+        this.ctx.moveTo(cx - arm, cy);
+        this.ctx.lineTo(cx - gap, cy);
+        this.ctx.moveTo(cx + gap, cy);
+        this.ctx.lineTo(cx + arm, cy);
+        this.ctx.moveTo(cx, cy - arm);
+        this.ctx.lineTo(cx, cy - gap);
+        this.ctx.moveTo(cx, cy + gap);
+        this.ctx.lineTo(cx, cy + arm);
         this.ctx.stroke();
-    }
-    
-    renderSprites() {
-        const sprites = [];
-        
-        // Add puzzle stations as 3D sprites (only if visible)
-        this.puzzleStations.forEach(station => {
-            if (station.active) {
-                const spriteX = station.mapX * this.TILE_SIZE + this.TILE_SIZE / 2;
-                const spriteY = station.mapY * this.TILE_SIZE + this.TILE_SIZE / 2;
-                const distance = Math.sqrt(
-                    Math.pow(this.player.x - spriteX, 2) + 
-                    Math.pow(this.player.y - spriteY, 2)
-                );
-                
-                // Check if sprite is blocked by walls (line of sight test)
-                if (!this.hasLineOfSight(this.player.x, this.player.y, spriteX, spriteY)) {
-                    return; // Skip this sprite - it's blocked by walls
-                }
-                
-                // Color based on equipment type
-                let color;
-                switch (station.type) {
-                    case 'computer':
-                        color = '#00ffff';
-                        break;
-                    case 'periodicTable':
-                        color = '#ffff00';
-                        break;
-                    case 'microscope':
-                        color = '#ff00ff';
-                        break;
-                    default:
-                        color = '#00ffff';
-                }
-                
-                sprites.push({
-                    x: spriteX,
-                    y: spriteY,
-                    distance: distance,
-                    type: 'puzzle',
-                    color: color,
-                    size: station.height,
-                    equipment: station.type
-                });
+
+        // Contextual interaction prompt near center
+        if (this.hoveredTarget && !this.currentPuzzle) {
+            let promptText = '';
+            let subText = '';
+            if (this.hoveredTarget.kind === 'station') {
+                promptText = `[E] Use ${this.hoveredTarget.obj.name}`;
+                subText = `Chemistry Station #${this.hoveredTarget.obj.puzzleId}`;
+            } else if (this.hoveredTarget.kind === 'door') {
+                const door = this.hoveredTarget.obj;
+                promptText = this.player.keys > 0
+                    ? `[E] Unlock ${door.label} (Use Keycard)`
+                    : `🔒 ${door.label} — Solve Station #${door.puzzleId}`;
+                subText = this.player.keys > 0 ? 'Master Keycard Ready' : 'Locked Security Door';
             }
-        });
-        
-        // Add items as 3D sprites
-        this.items.forEach(item => {
-            const spriteX = item.mapX * this.TILE_SIZE + this.TILE_SIZE / 2;
-            const spriteY = item.mapY * this.TILE_SIZE + this.TILE_SIZE / 2;
-            const distance = Math.sqrt(
-                Math.pow(this.player.x - spriteX, 2) + 
-                Math.pow(this.player.y - spriteY, 2)
-            );
-            
-            // Check if item is blocked by walls (line of sight test)
-            if (!this.hasLineOfSight(this.player.x, this.player.y, spriteX, spriteY)) {
-                return; // Skip this item - it's blocked by walls
-            }
-            
-            sprites.push({
-                x: spriteX,
-                y: spriteY,
-                distance: distance,
-                type: item.type,
-                color: item.type === 'health' ? '#ff6666' : '#ffff00',
-                size: 15
-            });
-        });
-        
-        // Sort sprites by distance (farthest first)
-        sprites.sort((a, b) => b.distance - a.distance);
-        
-        // Render sprites
-        sprites.forEach(sprite => {
-            this.renderSprite(sprite);
-        });
-    }
-    
-    renderSprite(sprite) {
-        // Calculate sprite position relative to player
-        const dx = sprite.x - this.player.x;
-        const dy = sprite.y - this.player.y;
-        
-        // Transform to screen coordinates
-        const distance = sprite.distance;
-        const angle = Math.atan2(dy, dx) - this.player.angle;
-        
-        // More generous FOV check to prevent disappearing
-        if (Math.abs(angle) > this.HALF_FOV + 1.0) return;
-        
-        // Calculate sprite screen position
-        const spriteScreenX = this.canvas.width / 2 + Math.tan(angle) * this.PROJECTION_DIST;
-        
-        // More generous bounds checking
-        if (spriteScreenX < -100 || spriteScreenX > this.canvas.width + 100) return;
-        
-        // Don't render if too far, but keep closer objects
-        if (distance < 10 || distance > this.MAX_DEPTH) return;
-        
-        // Apply lighting
-        const lightFactor = Math.max(0.3, Math.min(1, 1 - distance / this.MAX_DEPTH));
-        
-        if (sprite.type === 'puzzle') {
-            this.render3DPuzzleStation(sprite, spriteScreenX, distance, lightFactor);
-        } else {
-            this.render3DItem(sprite, spriteScreenX, distance, lightFactor);
-        }
-    }
-    
-    render3DPuzzleStation(sprite, screenX, distance, lightFactor) {
-        // Get puzzle station data
-        const station = this.puzzleStations.find(s => 
-            Math.abs(s.mapX * this.TILE_SIZE + this.TILE_SIZE / 2 - sprite.x) < 10 &&
-            Math.abs(s.mapY * this.TILE_SIZE + this.TILE_SIZE / 2 - sprite.y) < 10
-        );
-        
-        if (!station) {
-            // Fallback rendering if station not found
-            this.renderFallbackPuzzleStation(sprite, screenX, distance, lightFactor);
-            return;
-        }
-        
-        // Calculate 3D dimensions with better scaling
-        const baseSize = Math.max(20, (60 / distance) * this.PROJECTION_DIST);
-        const width = Math.max(15, (50 / distance) * this.PROJECTION_DIST);
-        
-        // Better ground positioning
-        const groundLevel = this.canvas.height / 2 + (this.WALL_HEIGHT / (distance * 2)) * this.PROJECTION_DIST;
-        const spriteTop = groundLevel - baseSize;
-        const spriteBottom = groundLevel;
-        const spriteLeft = screenX - width / 2;
-        const spriteRight = screenX + width / 2;
-        
-        // Ensure puzzle is visible by clamping to screen
-        if (spriteRight < 0 || spriteLeft > this.canvas.width) return;
-        
-        // Choose texture based on equipment type
-        let texture;
-        switch (station.type) {
-            case 'computer':
-                texture = this.textures.computer;
-                break;
-            case 'periodicTable':
-                texture = this.textures.periodicTable;
-                break;
-            case 'microscope':
-                texture = this.textures.microscope;
-                break;
-            default:
-                texture = this.textures.computer;
-        }
-        
-        if (texture) {
-            // Create 3D effect by drawing multiple layers
-            this.ctx.globalAlpha = lightFactor * 0.3;
-            
-            // Shadow
-            this.ctx.fillStyle = '#000000';
-            this.ctx.fillRect(spriteLeft + 5, spriteBottom - 3, width, 8);
-            
-            this.ctx.globalAlpha = lightFactor;
-            
-            // Main equipment body
-            this.ctx.drawImage(texture, spriteLeft, spriteTop, width, baseSize);
-            
-            // Add 3D depth effect
-            const depthOffset = Math.max(2, width * 0.1);
-            this.ctx.globalAlpha = lightFactor * 0.7;
-            this.ctx.fillStyle = '#666666';
-            
-            // Right side (depth)
-            this.ctx.beginPath();
-            this.ctx.moveTo(spriteRight, spriteTop);
-            this.ctx.lineTo(spriteRight + depthOffset, spriteTop - depthOffset);
-            this.ctx.lineTo(spriteRight + depthOffset, spriteBottom - depthOffset);
-            this.ctx.lineTo(spriteRight, spriteBottom);
-            this.ctx.fill();
-            
-            // Top side (depth)
-            this.ctx.beginPath();
-            this.ctx.moveTo(spriteLeft, spriteTop);
-            this.ctx.lineTo(spriteLeft + depthOffset, spriteTop - depthOffset);
-            this.ctx.lineTo(spriteRight + depthOffset, spriteTop - depthOffset);
-            this.ctx.lineTo(spriteRight, spriteTop);
-            this.ctx.fill();
-            
-            this.ctx.globalAlpha = 1;
-        } else {
-            // Fallback 3D rendering
-            this.ctx.globalAlpha = lightFactor;
-            
-            // Shadow
-            this.ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-            this.ctx.fillRect(spriteLeft + 3, spriteBottom - 2, width, 6);
-            
-            // Main body
-            this.ctx.fillStyle = sprite.color;
-            this.ctx.fillRect(spriteLeft, spriteTop, width, baseSize);
-            
-            // 3D effect
-            const depthOffset = Math.max(2, width * 0.1);
-            this.ctx.fillStyle = '#444444';
-            
-            // Right side
-            this.ctx.beginPath();
-            this.ctx.moveTo(spriteRight, spriteTop);
-            this.ctx.lineTo(spriteRight + depthOffset, spriteTop - depthOffset);
-            this.ctx.lineTo(spriteRight + depthOffset, spriteBottom - depthOffset);
-            this.ctx.lineTo(spriteRight, spriteBottom);
-            this.ctx.fill();
-            
-            // Top side
-            this.ctx.beginPath();
-            this.ctx.moveTo(spriteLeft, spriteTop);
-            this.ctx.lineTo(spriteLeft + depthOffset, spriteTop - depthOffset);
-            this.ctx.lineTo(spriteRight + depthOffset, spriteTop - depthOffset);
-            this.ctx.lineTo(spriteRight, spriteTop);
-            this.ctx.fill();
-            
-            this.ctx.globalAlpha = 1;
-        }
-        
-        // Draw interaction prompt with fun animations
-        if (distance < 80) {
-            // Pulsing interaction text
-            const pulseScale = 1 + Math.sin(Date.now() * 0.01) * 0.1;
-            this.ctx.save();
-            this.ctx.translate(screenX, spriteTop - 10);
-            this.ctx.scale(pulseScale, pulseScale);
-            
-            this.ctx.fillStyle = '#ffff00';
-            this.ctx.font = '16px Courier New';
+
+            const boxW = Math.max(280, promptText.length * 9.5 + 36);
+            const boxH = 52;
+            const bx = cx - boxW / 2;
+            const by = cy + 32;
+
+            this.ctx.fillStyle = 'rgba(10, 18, 22, 0.84)';
+            this.ctx.fillRect(bx, by, boxW, boxH);
+            this.ctx.strokeStyle = this.hoveredTarget.kind === 'station' ? '#00ff88' : '#ffd700';
+            this.ctx.lineWidth = 2;
+            this.ctx.strokeRect(bx, by, boxW, boxH);
+
             this.ctx.textAlign = 'center';
-            this.ctx.strokeStyle = '#000000';
-            this.ctx.lineWidth = 3;
-            this.ctx.strokeText('⚡ Press E ⚡', 0, 0);
-            this.ctx.fillText('⚡ Press E ⚡', 0, 0);
-            
-            this.ctx.restore();
-            
-            // Equipment label with icon
-            this.ctx.font = '12px Courier New';
+            this.ctx.fillStyle = '#ffffff';
+            this.ctx.font = 'bold 15px Courier New, monospace';
+            this.ctx.fillText(promptText, cx, by + 23);
+            this.ctx.fillStyle = '#8ef5c8';
+            this.ctx.font = '12px Courier New, monospace';
+            this.ctx.fillText(subText, cx, by + 41);
+            this.ctx.textAlign = 'left';
+        }
+
+        // Subtle pointer-lock hint if mouse isn't locked yet
+        if (!this.mouseLocked && !this.currentPuzzle && !this.gameWon && !this.gameOver) {
+            this.ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+            const msg = 'Click view for Mouse Look  •  WASD Move  •  Arrows Turn  •  E Interact  •  H Controls';
+            this.ctx.font = '12px Courier New, monospace';
+            const mw = this.ctx.measureText(msg).width + 24;
+            this.ctx.fillRect(cx - mw / 2, 12, mw, 26);
+            this.ctx.strokeStyle = 'rgba(0, 255, 136, 0.45)';
+            this.ctx.lineWidth = 1;
+            this.ctx.strokeRect(cx - mw / 2, 12, mw, 26);
+            this.ctx.fillStyle = '#a7f3d0';
             this.ctx.textAlign = 'center';
-            let label = station.type.charAt(0).toUpperCase() + station.type.slice(1);
-            let icon = '🔬';
-            if (station.type === 'computer') icon = '💻';
-            if (station.type === 'periodicTable') icon = '📊';
-            if (station.type === 'microscope') icon = '🔬';
-            
-            const fullLabel = `${icon} ${label} ${icon}`;
-            this.ctx.strokeText(fullLabel, screenX, spriteBottom + 20);
-            this.ctx.fillText(fullLabel, screenX, spriteBottom + 20);
-            
+            this.ctx.fillText(msg, cx, 29);
             this.ctx.textAlign = 'left';
         }
     }
-    
-    render3DItem(sprite, screenX, distance, lightFactor) {
-        const spriteSize = (sprite.size / distance) * this.PROJECTION_DIST;
-        
-        // Position on ground level
-        const groundLevel = this.canvas.height / 2 + (this.WALL_HEIGHT / distance) * this.PROJECTION_DIST / 4;
-        const spriteTop = groundLevel - spriteSize;
-        const spriteBottom = groundLevel;
-        const spriteLeft = screenX - spriteSize;
-        const spriteRight = screenX + spriteSize;
-        
-        this.ctx.globalAlpha = lightFactor;
-        
-        // Shadow
-        this.ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-        this.ctx.fillRect(spriteLeft + 2, spriteBottom - 2, spriteSize * 2, 4);
-        
-        // Item glow effect
-        const glowSize = spriteSize * 1.2;
-        const gradient = this.ctx.createRadialGradient(
-            screenX, groundLevel - spriteSize / 2, 0,
-            screenX, groundLevel - spriteSize / 2, glowSize
-        );
-        gradient.addColorStop(0, sprite.color + '80');
-        gradient.addColorStop(1, 'transparent');
-        
-        this.ctx.fillStyle = gradient;
-        this.ctx.fillRect(screenX - glowSize, groundLevel - spriteSize / 2 - glowSize, 
-                         glowSize * 2, glowSize * 2);
-        
-        // Main item
-        this.ctx.fillStyle = sprite.color;
-        this.ctx.fillRect(spriteLeft, spriteTop, spriteSize * 2, spriteSize * 2);
-        
-        // Item icon with bounce animation
-        const bounceOffset = Math.sin(Date.now() * 0.01) * 3;
-        this.ctx.fillStyle = '#ffffff';
-        this.ctx.font = `${Math.max(12, spriteSize)}px Arial`;
-        this.ctx.textAlign = 'center';
-        const icon = sprite.type === 'health' ? '💊' : '🔑';
-        this.ctx.fillText(icon, screenX, groundLevel - spriteSize / 4 + bounceOffset);
-        
-        this.ctx.globalAlpha = 1;
-        this.ctx.textAlign = 'left';
-    }
 
-    createExplosion(x, y, color = '#ffff00') {
-        for (let i = 0; i < 10; i++) {
-            this.particles.push({
-                x: x,
-                y: y,
-                vx: (Math.random() - 0.5) * 8,
-                vy: (Math.random() - 0.5) * 8,
-                life: 30,
-                maxLife: 30,
-                color: color
-            });
-        }
-        
-        // Add explosion ring effect
-        this.explosions.push({
-            x: x,
-            y: y,
-            radius: 5,
-            maxRadius: 50,
-            speed: 3,
-            life: 20,
-            maxLife: 20,
-            color: color
-        });
-    }
+    renderMinimap() {
+        const tileSize = 13;
+        const mapW = this.MAP_WIDTH * tileSize;
+        const mapH = this.MAP_HEIGHT * tileSize;
+        const minimapX = this.canvas.width - mapW - 16;
+        const minimapY = 16;
 
-    updateParticles() {
-        for (let i = this.particles.length - 1; i >= 0; i--) {
-            const particle = this.particles[i];
-            particle.x += particle.vx;
-            particle.y += particle.vy;
-            particle.vx *= 0.98; // Friction
-            particle.vy *= 0.98;
-            particle.life--;
-            
-            if (particle.life <= 0) {
-                this.particles.splice(i, 1);
+        this.ctx.fillStyle = 'rgba(8, 14, 18, 0.85)';
+        this.ctx.fillRect(minimapX - 4, minimapY - 4, mapW + 8, mapH + 24);
+        this.ctx.strokeStyle = '#00ff88';
+        this.ctx.lineWidth = 1.5;
+        this.ctx.strokeRect(minimapX - 4, minimapY - 4, mapW + 8, mapH + 24);
+
+        for (let y = 0; y < this.MAP_HEIGHT; y++) {
+            for (let x = 0; x < this.MAP_WIDTH; x++) {
+                const tx = minimapX + x * tileSize;
+                const ty = minimapY + y * tileSize;
+                const cell = this.map[y][x];
+
+                if (cell === 1) {
+                    this.ctx.fillStyle = '#475569';
+                    this.ctx.fillRect(tx, ty, tileSize, tileSize);
+                } else if (cell === 2) {
+                    const door = this.doors.find(d => d.mapX === x && d.mapY === y);
+                    this.ctx.fillStyle = (door && door.locked) ? '#ef4444' : '#22c55e';
+                    this.ctx.fillRect(tx + 1, ty + 1, tileSize - 2, tileSize - 2);
+                } else {
+                    this.ctx.fillStyle = '#18222c';
+                    this.ctx.fillRect(tx, ty, tileSize, tileSize);
+                }
             }
         }
+
+        // Puzzle stations
+        for (const st of this.puzzleStations) {
+            const tx = minimapX + st.mapX * tileSize;
+            const ty = minimapY + st.mapY * tileSize;
+            this.ctx.fillStyle = st.solved ? '#22c55e' : '#38bdf8';
+            this.ctx.fillRect(tx + 2, ty + 2, tileSize - 4, tileSize - 4);
+        }
+
+        // Items
+        for (const item of this.items) {
+            const ix = minimapX + (item.mapX + 0.5) * tileSize;
+            const iy = minimapY + (item.mapY + 0.5) * tileSize;
+            this.ctx.fillStyle = item.type === 'health' ? '#f87171' : '#facc15';
+            this.ctx.beginPath();
+            this.ctx.arc(ix, iy, 3, 0, Math.PI * 2);
+            this.ctx.fill();
+        }
+
+        // Player dot + facing ray
+        const px = minimapX + (this.player.x / this.TILE_SIZE) * tileSize;
+        const py = minimapY + (this.player.y / this.TILE_SIZE) * tileSize;
+
+        this.ctx.strokeStyle = '#00ff88';
+        this.ctx.lineWidth = 1.5;
+        this.ctx.beginPath();
+        this.ctx.moveTo(px, py);
+        this.ctx.lineTo(px + Math.cos(this.player.angle) * 11, py + Math.sin(this.player.angle) * 11);
+        this.ctx.stroke();
+
+        this.ctx.fillStyle = '#00ff88';
+        this.ctx.beginPath();
+        this.ctx.arc(px, py, 3, 0, Math.PI * 2);
+        this.ctx.fill();
+
+        // Legend
+        this.ctx.font = '10px Courier New, monospace';
+        this.ctx.fillStyle = '#94a3b8';
+        this.ctx.fillText('■ Lab  ■ Door  ■ Quiz', minimapX, minimapY + mapH + 14);
     }
 
-    updateExplosions() {
-        for (let i = this.explosions.length - 1; i >= 0; i--) {
-            const explosion = this.explosions[i];
-            explosion.radius += explosion.speed;
-            explosion.life--;
-            
-            if (explosion.life <= 0 || explosion.radius > explosion.maxRadius) {
-                this.explosions.splice(i, 1);
+    hasLineOfSight(x1, y1, x2, y2) {
+        const dist = Math.hypot(x2 - x1, y2 - y1);
+        if (dist < this.TILE_SIZE * 0.5) return true;
+        const steps = Math.max(8, Math.ceil(dist / 6));
+        const sx = (x2 - x1) / steps;
+        const sy = (y2 - y1) / steps;
+
+        for (let i = 1; i < steps; i++) {
+            const mx = Math.floor((x1 + sx * i) / this.TILE_SIZE);
+            const my = Math.floor((y1 + sy * i) / this.TILE_SIZE);
+            if (mx < 0 || mx >= this.MAP_WIDTH || my < 0 || my >= this.MAP_HEIGHT) return false;
+            const cell = this.map[my][mx];
+            if (cell === 1) return false;
+            if (cell === 2) {
+                const door = this.doors.find(d => d.mapX === mx && d.mapY === my);
+                if (door && door.locked) return false;
             }
+        }
+        return true;
+    }
+
+    // ==================== HUD & UI EFFECTS ====================
+
+    updateHUD() {
+        const scoreEl = document.getElementById('score');
+        if (scoreEl) scoreEl.textContent = this.score;
+
+        const solvedEl = document.getElementById('puzzlesSolved');
+        if (solvedEl) solvedEl.textContent = this.puzzlesSolved;
+
+        const keysEl = document.getElementById('keysFound');
+        if (keysEl) keysEl.textContent = this.player.keys;
+
+        const timeEl = document.getElementById('gameTime');
+        if (timeEl) {
+            const minutes = Math.floor(this.gameTime / 60);
+            const seconds = this.gameTime % 60;
+            timeEl.textContent = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+        }
+
+        const healthText = document.getElementById('healthValue');
+        if (healthText) healthText.textContent = `${this.player.health}%`;
+
+        const healthFill = document.getElementById('healthFill');
+        if (healthFill) {
+            healthFill.style.width = `${(this.player.health / this.player.maxHealth) * 100}%`;
         }
     }
 
-    showSuccessMessage(message) {
-        // Create a temporary success overlay with animation
-        const overlay = document.createElement('div');
-        overlay.style.cssText = `
-            position: fixed;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%) scale(0);
-            background: linear-gradient(45deg, #00ff00, #00aa00);
-            color: black;
-            padding: 25px;
-            border-radius: 15px;
-            font-family: 'Courier New', monospace;
-            font-weight: bold;
-            z-index: 1000;
-            text-align: center;
-            border: 3px solid #00aa00;
-            box-shadow: 0 0 20px rgba(0, 255, 0, 0.5);
-            animation: success-popup 0.5s ease-out forwards;
-        `;
-        
-        // Add animation keyframes
-        const style = document.createElement('style');
-        style.textContent = `
-            @keyframes success-popup {
-                0% { transform: translate(-50%, -50%) scale(0) rotate(-10deg); opacity: 0; }
-                50% { transform: translate(-50%, -50%) scale(1.1) rotate(5deg); opacity: 1; }
-                100% { transform: translate(-50%, -50%) scale(1) rotate(0deg); opacity: 1; }
+    startFloatingMolecules() {
+        const molecules = ['H₂O', 'CO₂', 'NH₃', 'CH₄', 'O₂', 'N₂', 'NaCl', '⚛️', '⚗️'];
+        setInterval(() => {
+            if (this.gameStarted && !this.gameWon && !this.gameOver && Math.random() < 0.25) {
+                const container = document.getElementById('floating-molecules');
+                if (!container || container.childElementCount > 6) return;
+                const el = document.createElement('div');
+                el.className = 'floating-molecule';
+                el.textContent = molecules[Math.floor(Math.random() * molecules.length)];
+                el.style.left = `${Math.random() * (window.innerWidth - 60)}px`;
+                container.appendChild(el);
+                setTimeout(() => el.remove(), 14000);
             }
-        `;
-        document.head.appendChild(style);
-        
-        overlay.innerHTML = message.replace(/\n/g, '<br>');
-        document.body.appendChild(overlay);
-        
+        }, 3500);
+    }
+
+    showChemistryPun() {
+        const now = Date.now();
+        if (now - this.lastPunTime < 12000) return;
+        this.lastPunTime = now;
+
+        const container = document.getElementById('chemistry-puns');
+        if (!container) return;
+
+        const pun = this.chemistryPuns[this.currentPunIndex];
+        this.currentPunIndex = (this.currentPunIndex + 1) % this.chemistryPuns.length;
+
+        const punEl = document.createElement('div');
+        punEl.className = 'chemistry-pun show';
+        punEl.textContent = pun;
+        container.appendChild(punEl);
+
         setTimeout(() => {
-            overlay.style.animation = 'success-popup 0.3s ease-in reverse forwards';
-            setTimeout(() => {
-                if (overlay.parentNode) {
-                    document.body.removeChild(overlay);
-                }
-                if (style.parentNode) {
-                    document.head.removeChild(style);
-                }
-            }, 300);
-        }, 3000);
+            punEl.className = 'chemistry-pun hide';
+            setTimeout(() => punEl.remove(), 500);
+        }, 4200);
     }
-    
-    // Show temporary message (for item pickups, etc.)
-    showTemporaryMessage(message, color = '#00ff00') {
-        const msgElement = document.createElement('div');
-        msgElement.style.cssText = `
-            position: fixed;
-            top: 20%;
-            left: 50%;
-            transform: translateX(-50%);
-            background: rgba(0, 0, 0, 0.8);
-            color: ${color};
-            padding: 15px 25px;
-            border-radius: 20px;
-            font-family: 'Courier New', monospace;
-            font-weight: bold;
-            z-index: 150;
-            text-align: center;
-            border: 2px solid ${color};
-            animation: message-slide 0.3s ease-out;
-        `;
-        
-        msgElement.textContent = message;
-        document.body.appendChild(msgElement);
-        
-        setTimeout(() => {
-            msgElement.style.animation = 'message-slide 0.3s ease-in reverse';
+
+    createConfetti() {
+        const colors = ['#00ff88', '#ffd700', '#ff6b6b', '#4ecdc4', '#a78bfa'];
+        for (let i = 0; i < 36; i++) {
             setTimeout(() => {
-                if (msgElement.parentNode) {
-                    document.body.removeChild(msgElement);
-                }
-            }, 300);
-        }, 2000);
+                const piece = document.createElement('div');
+                piece.className = 'confetti-piece';
+                piece.style.background = colors[i % colors.length];
+                piece.style.left = `${Math.random() * window.innerWidth}px`;
+                document.body.appendChild(piece);
+                setTimeout(() => piece.remove(), 3000);
+            }, i * 35);
+        }
+    }
+
+    createCelebrationFlash() {
+        const flash = document.createElement('div');
+        flash.className = 'success-celebration';
+        document.body.appendChild(flash);
+        setTimeout(() => flash.remove(), 900);
+    }
+
+    showTemporaryMessage(message, color = '#00ff88') {
+        const existing = document.querySelectorAll('.temp-toast');
+        existing.forEach(el => el.remove());
+
+        const msgEl = document.createElement('div');
+        msgEl.className = 'temp-toast';
+        msgEl.style.color = color;
+        msgEl.style.borderColor = color;
+        msgEl.textContent = message;
+        document.body.appendChild(msgEl);
+
+        setTimeout(() => msgEl.remove(), 2600);
     }
 
     showWinScreen() {
-        // Play victory fanfare
-        const victoryNotes = [523, 659, 784, 1047, 1319]; // C, E, G, C, E
-        victoryNotes.forEach((note, index) => {
-            setTimeout(() => this.playSound(note, 400), index * 200);
+        if (document.pointerLockElement) {
+            document.exitPointerLock();
+        }
+        this.closePuzzle();
+
+        const victoryNotes = [523, 659, 784, 1047, 1319];
+        victoryNotes.forEach((note, i) => {
+            setTimeout(() => this.playSound(note, 320, 'triangle'), i * 160);
         });
-        
-        // Create massive confetti explosion
-        setTimeout(() => this.createConfetti(), 500);
-        setTimeout(() => this.createConfetti(), 1000);
-        setTimeout(() => this.createConfetti(), 1500);
-        
-        const overlay = document.createElement('div');
-        overlay.style.cssText = `
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(45deg, rgba(0, 50, 0, 0.9), rgba(0, 0, 50, 0.9));
-            color: #00ff00;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            font-family: 'Courier New', monospace;
-            z-index: 1000;
-            animation: win-screen-glow 2s ease-in-out infinite alternate;
-        `;
-        
+        setTimeout(() => this.createConfetti(), 300);
+        setTimeout(() => this.createConfetti(), 900);
+
         const minutes = Math.floor(this.gameTime / 60);
         const seconds = this.gameTime % 60;
         const timeStr = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-        
-        // Calculate grade based on performance
+
         let grade = 'A+';
         let gradeEmoji = '🏆';
-        if (this.gameTime > 300) grade = 'A', gradeEmoji = '🥇';
-        if (this.gameTime > 600) grade = 'B+', gradeEmoji = '🥈';
-        if (this.gameTime > 900) grade = 'B', gradeEmoji = '🥉';
-        if (this.player.health < 50) grade = grade.replace('+', ''), gradeEmoji = '🎯';
-        
+        if (this.gameTime > 180) { grade = 'A'; gradeEmoji = '🥇'; }
+        if (this.gameTime > 360) { grade = 'B+'; gradeEmoji = '🥈'; }
+        if (this.gameTime > 600) { grade = 'B'; gradeEmoji = '🥉'; }
+        if (this.player.health < 60) { grade = grade.replace('+', ''); }
+
+        const overlay = document.createElement('div');
+        overlay.className = 'end-overlay win-overlay';
         overlay.innerHTML = `
-            <h1 style="font-size: 64px; margin-bottom: 20px; animation: title-bounce 1s ease-in-out infinite;">🎉 EXPERIMENT COMPLETE! 🎉</h1>
-            <h2 style="font-size: 28px; margin-bottom: 30px; color: #ffff00;">🧪 You have escaped the chemistry laboratory! 🧪</h2>
-            <div style="font-size: 20px; text-align: center; background: rgba(0,0,0,0.3); padding: 20px; border-radius: 15px; margin: 20px;">
-                <p>🏆 Final Score: <span style="color: #ffff00;">${this.score}</span> points</p>
-                <p>⏱️ Time: <span style="color: #4ecdc4;">${timeStr}</span></p>
-                <p>🧬 Puzzles Solved: <span style="color: #ff6b6b;">${this.puzzlesSolved}/6</span></p>
-                <p>💚 Health Remaining: <span style="color: #00ff88;">${this.player.health}%</span></p>
-                <p style="font-size: 24px; margin-top: 15px;">${gradeEmoji} Grade: <span style="color: #ffd700;">${grade}</span> ${gradeEmoji}</p>
+            <h1>🎉 EXPERIMENT COMPLETE! 🎉</h1>
+            <h2>🧪 You escaped the Chemistry Laboratory!</h2>
+            <div class="end-stats">
+                <p>🏆 Final Score: <span style="color:#ffd700">${this.score}</span> pts</p>
+                <p>⏱️ Time: <span style="color:#4ecdc4">${timeStr}</span></p>
+                <p>🧬 Puzzles Solved: <span style="color:#00ff88">${this.puzzlesSolved}/${this.totalPuzzles}</span></p>
+                <p>💚 Health Remaining: <span style="color:#00ff88">${this.player.health}%</span></p>
+                <p class="end-grade">${gradeEmoji} Grade: <span>${grade}</span> ${gradeEmoji}</p>
             </div>
-            <div style="font-size: 18px; color: #4ecdc4; margin: 20px; text-align: center;">
-                <p>"Science is not only a disciple of reason but also one of romance and passion." - Stephen Hawking</p>
-            </div>
-            <button id="restartGame" style="
-                background: linear-gradient(45deg, #006600, #008800);
-                border: 3px solid #00ff00;
-                color: #00ff00;
-                padding: 20px 40px;
-                font-size: 20px;
-                font-family: 'Courier New', monospace;
-                cursor: pointer;
-                margin-top: 20px;
-                border-radius: 10px;
-                animation: button-pulse 2s ease-in-out infinite;
-            ">🧪 Play Again 🧪</button>
+            <button id="restartGame" class="primary-btn">🧪 Play Again</button>
         `;
-        
-        // Add win screen specific animations
-        const style = document.createElement('style');
-        style.textContent = `
-            @keyframes win-screen-glow {
-                0% { box-shadow: inset 0 0 50px rgba(0, 255, 0, 0.1); }
-                100% { box-shadow: inset 0 0 100px rgba(0, 255, 0, 0.3); }
-            }
-            @keyframes title-bounce {
-                0%, 100% { transform: scale(1); }
-                50% { transform: scale(1.05); }
-            }
-            @keyframes button-pulse {
-                0%, 100% { transform: scale(1); box-shadow: 0 0 20px rgba(0, 255, 0, 0.3); }
-                50% { transform: scale(1.1); box-shadow: 0 0 30px rgba(0, 255, 0, 0.6); }
-            }
-        `;
-        document.head.appendChild(style);
-        
         document.body.appendChild(overlay);
-        
-        document.getElementById('restartGame').addEventListener('click', () => {
-            this.playSound(880, 200);
-            location.reload();
-        });
-    }
-    
-    // Update floating molecules
-    updateFloatingMolecules() {
-        // This is handled by CSS animations and DOM manipulation
-        // No additional updates needed in the game loop
-    }
-    
-    // Update celebration effects
-    updateCelebrationEffects() {
-        // Handle any additional celebration effects here
-        // Currently managed by CSS animations and timeouts
+        document.getElementById('restartGame').addEventListener('click', () => location.reload());
     }
 
-    renderMinimap() {
-        const minimapSize = 150;
-        const minimapX = this.canvas.width - minimapSize - 20;
-        const minimapY = 20;
-        const tileSize = minimapSize / Math.max(this.MAP_WIDTH, this.MAP_HEIGHT);
-
-        // Minimap background
-        this.ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
-        this.ctx.fillRect(minimapX, minimapY, minimapSize, minimapSize);
-        
-        this.ctx.strokeStyle = '#666';
-        this.ctx.lineWidth = 1;
-        this.ctx.strokeRect(minimapX, minimapY, minimapSize, minimapSize);
-
-        // Draw map tiles
-        for (let y = 0; y < this.MAP_HEIGHT; y++) {
-            for (let x = 0; x < this.MAP_WIDTH; x++) {
-                const tileX = minimapX + x * tileSize;
-                const tileY = minimapY + y * tileSize;
-                
-                switch (this.map[y][x]) {
-                    case 1: // Wall
-                        this.ctx.fillStyle = '#666';
-                        this.ctx.fillRect(tileX, tileY, tileSize, tileSize);
-                        break;
-                    case 2: // Door
-                        const door = this.doors.find(d => d.mapX === x && d.mapY === y);
-                        this.ctx.fillStyle = (door && door.locked) ? '#ff0000' : '#00ff00';
-                        this.ctx.fillRect(tileX, tileY, tileSize, tileSize);
-                        break;
-                    case 3: // Puzzle station
-                        const station = this.puzzleStations.find(s => s.mapX === x && s.mapY === y);
-                        if (station && station.active) {
-                            this.ctx.fillStyle = '#00ffff';
-                            this.ctx.fillRect(tileX + 1, tileY + 1, tileSize - 2, tileSize - 2);
-                        }
-                        break;
-                }
-            }
+    showGameOverScreen() {
+        if (document.pointerLockElement) {
+            document.exitPointerLock();
         }
-        
-        // Draw items
-        this.items.forEach(item => {
-            const itemX = minimapX + item.mapX * tileSize + tileSize / 2;
-            const itemY = minimapY + item.mapY * tileSize + tileSize / 2;
-            
-            this.ctx.fillStyle = item.type === 'health' ? '#ff6666' : '#ffff00';
-            this.ctx.fillRect(itemX - 2, itemY - 2, 4, 4);
-        });
-
-        // Draw player
-        const playerMinimapX = minimapX + (this.player.x / this.TILE_SIZE) * tileSize;
-        const playerMinimapY = minimapY + (this.player.y / this.TILE_SIZE) * tileSize;
-        
-        this.ctx.fillStyle = '#00ff00';
-        this.ctx.fillRect(playerMinimapX - 2, playerMinimapY - 2, 4, 4);
-
-        // Draw player direction
-        this.ctx.strokeStyle = '#00ff00';
-        this.ctx.lineWidth = 1;
-        this.ctx.beginPath();
-        this.ctx.moveTo(playerMinimapX, playerMinimapY);
-        this.ctx.lineTo(
-            playerMinimapX + Math.cos(this.player.angle) * 10,
-            playerMinimapY + Math.sin(this.player.angle) * 10
-        );
-        this.ctx.stroke();
-    }
-    
-    renderFallbackPuzzleStation(sprite, screenX, distance, lightFactor) {
-        // Simple but reliable fallback rendering for puzzle visibility
-        const size = Math.max(40, (100 / distance) * this.PROJECTION_DIST);
-        const width = Math.max(35, (80 / distance) * this.PROJECTION_DIST);
-        
-        const centerY = this.canvas.height / 2;
-        const spriteTop = centerY - size / 2;
-        const spriteBottom = centerY + size / 2;
-        const spriteLeft = screenX - width / 2;
-        const spriteRight = screenX + width / 2;
-        
-        // Bright colored box so it's always visible
-        this.ctx.globalAlpha = Math.max(0.8, lightFactor);
-        this.ctx.fillStyle = sprite.color || '#00ffff';
-        this.ctx.fillRect(spriteLeft, spriteTop, width, size);
-        
-        // Bright outline for maximum visibility
-        this.ctx.strokeStyle = '#ffffff';
-        this.ctx.lineWidth = 3;
-        this.ctx.strokeRect(spriteLeft - 1, spriteTop - 1, width + 2, size + 2);
-        
-        // Equipment type indicator
-        this.ctx.fillStyle = '#ffffff';
-        this.ctx.font = 'bold 20px monospace';
-        this.ctx.textAlign = 'center';
-        this.ctx.fillText('🧪', screenX, centerY + 8);
-        
-        this.ctx.globalAlpha = 1;
-        
-        // Always show interaction text for fallback
-        if (distance < 120) {
-            this.ctx.fillStyle = '#00ff00';
-            this.ctx.font = 'bold 16px monospace';
-            this.ctx.textAlign = 'center';
-            this.ctx.fillText('Press E', screenX, spriteTop - 8);
-        }
-    }
-    
-    hasLineOfSight(x1, y1, x2, y2) {
-        // Enhanced line of sight test with more accurate wall detection
-        const distance = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
-        
-        // If very close, consider it visible (same room)
-        if (distance < this.TILE_SIZE / 2) return true;
-        
-        const steps = Math.max(8, Math.ceil(distance / 2)); // More accuracy with smaller steps
-        
-        const stepX = (x2 - x1) / steps;
-        const stepY = (y2 - y1) / steps;
-        
-        // Check each point along the line (including starting closer to player)
-        for (let i = 1; i < steps; i++) {
-            const checkX = x1 + stepX * i;
-            const checkY = y1 + stepY * i;
-            
-            const mapX = Math.floor(checkX / this.TILE_SIZE);
-            const mapY = Math.floor(checkY / this.TILE_SIZE);
-            
-            // Check bounds first
-            if (mapX < 0 || mapX >= this.MAP_WIDTH || mapY < 0 || mapY >= this.MAP_HEIGHT) {
-                return false; // Out of bounds blocks line of sight
-            }
-            
-            // Check for walls (solid blocks)
-            if (this.map[mapY] && this.map[mapY][mapX] === 1) {
-                return false; // Wall blocks line of sight
-            }
-            
-            // Check for closed doors
-            if (this.map[mapY] && this.map[mapY][mapX] === 2) {
-                const door = this.doors.find(d => d.mapX === mapX && d.mapY === mapY);
-                if (door && door.locked) {
-                    return false; // Closed door blocks line of sight
-                }
-            }
-        }
-        
-        return true; // Clear line of sight
+        const overlay = document.createElement('div');
+        overlay.className = 'end-overlay gameover-overlay';
+        overlay.innerHTML = `
+            <h1>☣️ CONTAINMENT BREACH ☣️</h1>
+            <h2>Too many hazardous lab reactions!</h2>
+            <div class="end-stats">
+                <p>🏆 Score: <span style="color:#ffd700">${this.score}</span> pts</p>
+                <p>🧬 Puzzles Solved: <span style="color:#4ecdc4">${this.puzzlesSolved}/${this.totalPuzzles}</span></p>
+            </div>
+            <button id="retryGame" class="primary-btn">🔄 Retry Experiment</button>
+        `;
+        document.body.appendChild(overlay);
+        document.getElementById('retryGame').addEventListener('click', () => location.reload());
     }
 }
 
-// Initialize game when page loads
 window.addEventListener('load', () => {
-    new DoomChemistryGame();
+    window.doomChemistryGame = new DoomChemistryGame();
 });
