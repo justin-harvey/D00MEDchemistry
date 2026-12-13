@@ -122,14 +122,14 @@ class DoomChemistryGame {
 
         // Delightful chemistry puns
         this.chemistryPuns = [
-            "🧪 I've got my ion you!",
-            "⚗️ Are you made of Copper and Tellurium? Because you're CuTe!",
-            "🔬 I'm reading a book about Helium. I can't put it down!",
-            "🧬 Never trust atoms, they make up everything!",
-            "⚡ I have a joke about chemistry, but I don't think it will get a reaction!",
-            "🌟 What do you call a tooth in a glass of water? A one molar solution!",
-            "🚀 H₂O is water, but what is H₂O₄? Drinking!",
-            "⭐ What's a chemist's favorite type of tree? A chemis-tree!"
+            "{{flask}} I've got my ion you!",
+            "{{beaker}} Are you made of Copper and Tellurium? Because you're CuTe!",
+            "{{microscope}} I'm reading a book about Helium. I can't put it down!",
+            "{{dna}} Never trust atoms, they make up everything!",
+            "{{bolt}} I have a joke about chemistry, but I don't think it will get a reaction!",
+            "{{sparkle}} What do you call a tooth in a glass of water? A one molar solution!",
+            "{{rocket}} H₂O is water, but what is H₂O₄? Drinking!",
+            "{{star}} What's a chemist's favorite type of tree? A chemis-tree!"
         ];
         this.currentPunIndex = 0;
         this.lastPunTime = 0;
@@ -139,7 +139,7 @@ class DoomChemistryGame {
             {
                 id: 1,
                 type: 'protons',
-                title: '🧪 Atomic Number & Protons',
+                title: '{{flask}} Atomic Number & Protons',
                 question: 'An atom of Carbon has an atomic number (Z) of 6. How many protons are in its nucleus?',
                 options: ['3 protons', '6 protons', '12 protons', '18 protons'],
                 correct: 1,
@@ -150,7 +150,7 @@ class DoomChemistryGame {
             {
                 id: 2,
                 type: 'neutrons',
-                title: '⚛️ Finding Neutrons',
+                title: '{{atom}} Finding Neutrons',
                 question: 'An atom of Sodium-23 (²³₁₁Na) has atomic number 11 and mass number 23. How many neutrons does it have?',
                 options: ['11 neutrons', '12 neutrons', '23 neutrons', '34 neutrons'],
                 correct: 1,
@@ -161,7 +161,7 @@ class DoomChemistryGame {
             {
                 id: 3,
                 type: 'electrons',
-                title: '⚡ Neutral Atoms & Electrons',
+                title: '{{bolt}} Neutral Atoms & Electrons',
                 question: 'A neutral Oxygen atom has 8 protons. How many electrons orbit its nucleus?',
                 options: ['4 electrons', '6 electrons', '8 electrons', '16 electrons'],
                 correct: 2,
@@ -172,7 +172,7 @@ class DoomChemistryGame {
             {
                 id: 4,
                 type: 'ions',
-                title: '🔋 Ions & Electron Count',
+                title: '{{battery}} Ions & Electron Count',
                 question: 'A Magnesium ion (Mg²⁺) has atomic number 12 and a +2 charge. How many electrons does it have?',
                 options: ['10 electrons', '12 electrons', '14 electrons', '24 electrons'],
                 correct: 0,
@@ -183,7 +183,7 @@ class DoomChemistryGame {
             {
                 id: 5,
                 type: 'isotopes',
-                title: '🧬 Isotopes Explained',
+                title: '{{dna}} Isotopes Explained',
                 question: 'Carbon-12 and Carbon-14 are isotopes of Carbon. What is DIFFERENT between them?',
                 options: ['Number of protons', 'Number of neutrons', 'Atomic number (Z)', 'Element symbol'],
                 correct: 1,
@@ -194,7 +194,7 @@ class DoomChemistryGame {
             {
                 id: 6,
                 type: 'subatomic',
-                title: '🔬 Subatomic Particles',
+                title: '{{microscope}} Subatomic Particles',
                 question: 'Which subatomic particle has NO electric charge (0) and is located inside the nucleus?',
                 options: ['Proton', 'Electron', 'Neutron', 'Positron'],
                 correct: 2,
@@ -209,7 +209,7 @@ class DoomChemistryGame {
             {
                 id: 7,
                 type: 'orbital-configuration',
-                title: '⚛️ Electron Configuration',
+                title: '{{atom}} Electron Configuration',
                 question: 'What is the ground-state electron configuration of Iron (Fe, atomic number 26)?',
                 options: ['[Ar] 3d⁶ 4s²', '[Ar] 3d⁸', '[Ne] 3s² 3p⁶ 3d⁸', '[Kr] 3d⁶ 4s²'],
                 correct: 0,
@@ -220,7 +220,7 @@ class DoomChemistryGame {
             {
                 id: 8,
                 type: 'thermodynamics',
-                title: '🔥 Thermodynamics Challenge',
+                title: '{{flame}} Thermodynamics Challenge',
                 question: 'For an endothermic reaction, which statement is correct?',
                 options: [
                     'ΔH < 0, energy is released',
@@ -236,7 +236,7 @@ class DoomChemistryGame {
             {
                 id: 9,
                 type: 'organic-chemistry',
-                title: '🧬 Organic Functional Groups',
+                title: '{{dna}} Organic Functional Groups',
                 question: 'Which functional group defines carboxylic acids (like acetic acid in vinegar)?',
                 options: ['-OH (hydroxyl)', '-COOH (carboxyl)', '-CHO (aldehyde)', '-CO- (ketone)'],
                 correct: 1,
@@ -247,7 +247,7 @@ class DoomChemistryGame {
             {
                 id: 10,
                 type: 'kinetics',
-                title: '⏱️ Reaction Kinetics',
+                title: '{{timer}} Reaction Kinetics',
                 question: 'If doubling [A] makes the reaction rate 4× faster, what is the reaction order with respect to A?',
                 options: ['0 (zero order)', '1 (first order)', '2 (second order)', '3 (third order)'],
                 correct: 2,
@@ -258,7 +258,7 @@ class DoomChemistryGame {
             {
                 id: 11,
                 type: 'equilibrium',
-                title: '⚖️ Le Chatelier’s Principle',
+                title: '{{scale}} Le Chatelier’s Principle',
                 question: 'For N₂(g) + 3H₂(g) ⇌ 2NH₃(g), if pressure increases, equilibrium shifts:',
                 options: [
                     'Left (toward reactants)',
@@ -274,7 +274,7 @@ class DoomChemistryGame {
             {
                 id: 12,
                 type: 'electrochemistry',
-                title: '🔋 Electrochemistry',
+                title: '{{battery}} Electrochemistry',
                 question: 'In a galvanic (voltaic) cell, electrons flow through the external wire from:',
                 options: [
                     'Cathode to anode',
@@ -1286,14 +1286,14 @@ class DoomChemistryGame {
                     this.setFaceMood('grin', 2.0);
                     this.playSound(880, 180, 'triangle');
                     this.showTemporaryMessage(
-                        this.godMode ? '🛡️ IDDQD: Lab Safety Shield ACTIVATED!' : '🛡️ Lab Safety Shield Deactivated',
+                        this.godMode ? '{{shield}} IDDQD: Lab Safety Shield ACTIVATED!' : '{{shield}} Lab Safety Shield Deactivated',
                         '#ffd700'
                     );
                 } else if (this.cheatBuffer.endsWith('idkfa')) {
                     this.player.keys += 3;
                     this.setFaceMood('grin', 2.0);
                     this.playSound(1047, 200, 'triangle');
-                    this.showTemporaryMessage('🗝️ IDKFA: +3 Master Keycards Granted!', '#ffd700');
+                    this.showTemporaryMessage('{{key}} IDKFA: +3 Master Keycards Granted!', '#ffd700');
                 }
             }
         });
@@ -1558,7 +1558,7 @@ class DoomChemistryGame {
         this.soundEnabled = !this.soundEnabled;
         const btn = document.getElementById('soundToggle');
         if (btn) {
-            btn.textContent = this.soundEnabled ? '🔊 SFX: ON' : '🔇 SFX: OFF';
+            LabIcons.set(btn, this.soundEnabled ? '{{soundOn}} SFX: ON' : '{{soundOff}} SFX: OFF');
         }
     }
 
@@ -1588,7 +1588,7 @@ class DoomChemistryGame {
         setTimeout(() => this.playSound(659, 140, 'triangle'), 100);
         setTimeout(() => this.playSound(784, 220, 'triangle'), 200);
 
-        this.showTemporaryMessage('🧪 Solve the chemistry stations & zap rogue molecules (Space / ZAP)!', '#00ff88');
+        this.showTemporaryMessage('{{flask}} Solve the chemistry stations & zap rogue molecules (Space / ZAP)!', '#00ff88');
         setTimeout(() => this.showChemistryPun(), 2800);
     }
 
@@ -1661,7 +1661,7 @@ class DoomChemistryGame {
             this.setFaceMood('grin', 1.6);
             this.playSound(660, 120, 'sine');
             setTimeout(() => this.playSound(990, 180, 'triangle'), 80);
-            this.showTemporaryMessage(`⚡ ${hitEnemy.reaction} (+75 pts)`, '#38bdf8');
+            this.showTemporaryMessage(`{{bolt}} ${hitEnemy.reaction} (+75 pts)`, '#38bdf8');
         }
     }
 
@@ -1744,7 +1744,7 @@ class DoomChemistryGame {
                         : { mapX: 12, mapY: 11 };
                     this.playSound(440, 180, 'triangle');
                     setTimeout(() => this.playSound(880, 280, 'triangle'), 140);
-                    this.showTemporaryMessage('🌀 Floor 1 Complete! Step into the Purple Teleporter on the Central Deck for Floor 2!', '#c084fc');
+                    this.showTemporaryMessage('{{portal}} Floor 1 Complete! Step into the Purple Teleporter on the Central Deck for Floor 2!', '#c084fc');
                 }
             } else if (!this.gameWon) {
                 this.gameWon = true;
@@ -1789,7 +1789,7 @@ class DoomChemistryGame {
                     this.damageFlash = 0.75;
                     this.setFaceMood('ouch', 1.2);
                     this.playSound(160, 180, 'sawtooth', 0.08);
-                    this.showTemporaryMessage(`☣️ ${enemy.name} splash! (-10 HP) — Use Space / ZAP to neutralize!`, '#ff6b6b');
+                    this.showTemporaryMessage(`{{biohazard}} ${enemy.name} splash! (-10 HP) — Use Space / ZAP to neutralize!`, '#ff6b6b');
                     if (this.player.health <= 0 && !this.gameOver) {
                         this.gameOver = true;
                         this.showGameOverScreen();
@@ -1811,7 +1811,7 @@ class DoomChemistryGame {
             this.generateLevel(this.currentFloor + 1);
             this.triggerScreenMelt('#1c1033');
             this.setFaceMood('grin', 2.0);
-            this.showTemporaryMessage('🌀 Teleported to Floor 2: Advanced Chemistry Lab!', '#c084fc');
+            this.showTemporaryMessage('{{portal}} Teleported to Floor 2: Advanced Chemistry Lab!', '#c084fc');
         }
     }
 
@@ -1959,10 +1959,10 @@ class DoomChemistryGame {
                 if (item.type === 'health') {
                     if (this.player.health < this.player.maxHealth) {
                         this.player.health = Math.min(this.player.maxHealth, this.player.health + item.value);
-                        this.showTemporaryMessage(`💚 +${item.value} Health Restored!`, '#00ff88');
+                        this.showTemporaryMessage(`{{heart}} +${item.value} Health Restored!`, '#00ff88');
                     } else {
                         this.score += 50;
-                        this.showTemporaryMessage('💚 Full Health! +50 Bonus Points!', '#00ff88');
+                        this.showTemporaryMessage('{{heart}} Full Health! +50 Bonus Points!', '#00ff88');
                     }
                     this.healFlash = 0.6;
                     this.playSound(520, 180, 'sine');
@@ -1973,7 +1973,7 @@ class DoomChemistryGame {
                     this.healFlash = 0.4;
                     this.playSound(880, 150, 'triangle');
                     setTimeout(() => this.playSound(1174, 220, 'triangle'), 100);
-                    this.showTemporaryMessage('🗝️ Master Lab Keycard Acquired! Press E at any locked door to override it (+100 pts)', '#ffd700');
+                    this.showTemporaryMessage('{{key}} Master Lab Keycard Acquired! Press E at any locked door to override it (+100 pts)', '#ffd700');
                 }
                 this.items.splice(i, 1);
             }
@@ -2020,15 +2020,15 @@ class DoomChemistryGame {
         if (interactBtn && interactIcon && interactLabel) {
             if (best && best.kind === 'station') {
                 interactBtn.classList.add('ready');
-                interactIcon.textContent = '🧪';
+                LabIcons.set(interactIcon, '{{flask}}');
                 interactLabel.textContent = 'SOLVE';
             } else if (best && best.kind === 'door') {
                 interactBtn.classList.add('ready');
-                interactIcon.textContent = this.player.keys > 0 ? '🔓' : '🔒';
+                LabIcons.set(interactIcon, this.player.keys > 0 ? '{{unlock}}' : '{{lock}}');
                 interactLabel.textContent = this.player.keys > 0 ? 'UNLOCK' : 'LOCKED';
             } else {
                 interactBtn.classList.remove('ready');
-                interactIcon.textContent = '🧪';
+                LabIcons.set(interactIcon, '{{flask}}');
                 interactLabel.textContent = 'USE';
             }
         }
@@ -2054,10 +2054,10 @@ class DoomChemistryGame {
                 door.locked = false;
                 this.playSound(784, 150, 'triangle');
                 setTimeout(() => this.playSound(1047, 250, 'triangle'), 120);
-                this.showTemporaryMessage(`🔓 Keycard Override! ${door.label} unlocked!`, '#00ff88');
+                this.showTemporaryMessage(`{{unlock}} Keycard Override! ${door.label} unlocked!`, '#00ff88');
             } else {
                 this.playSound(180, 150, 'sawtooth', 0.06);
-                this.showTemporaryMessage(`🔒 ${door.label} is locked! Solve Chemistry Station #${door.puzzleId} (or use a Keycard).`, '#ff6b6b');
+                this.showTemporaryMessage(`{{lock}} ${door.label} is locked! Solve Chemistry Station #${door.puzzleId} (or use a Keycard).`, '#ff6b6b');
             }
         }
     }
@@ -2079,7 +2079,7 @@ class DoomChemistryGame {
         if (knob) knob.style.transform = 'translate(0px, 0px)';
         this.syncTouchControlsVisibility();
 
-        document.getElementById('puzzleTitle').textContent = puzzle.title;
+        LabIcons.set(document.getElementById('puzzleTitle'), puzzle.title);
 
         let content = `<div class="puzzle-question">${puzzle.question}</div>`;
         content += '<div class="number-key-hint">Press keys 1–4 or click an option to answer</div>';
@@ -2094,7 +2094,7 @@ class DoomChemistryGame {
         content += '<div id="puzzleFeedback" class="puzzle-feedback" style="display:none;"></div>';
 
         if (puzzle.funFact) {
-            content += `<div class="puzzle-fun-fact"><strong>💡 Lab Note:</strong> ${puzzle.funFact}</div>`;
+            content += `<div class="puzzle-fun-fact"><strong>${LabIcons.svg('bulb')} Lab Note:</strong> ${puzzle.funFact}</div>`;
         }
 
         document.getElementById('puzzleContent').innerHTML = content;
@@ -2151,7 +2151,7 @@ class DoomChemistryGame {
             if (feedbackEl) {
                 feedbackEl.style.display = 'block';
                 feedbackEl.className = 'puzzle-feedback feedback-correct';
-                feedbackEl.innerHTML = `✅ <strong>Correct!</strong> +${puzzle.reward} pts — ${puzzle.explanation}`;
+                feedbackEl.innerHTML = `${LabIcons.svg('check')} <strong>Correct!</strong> +${puzzle.reward} pts — ${puzzle.explanation}`;
             }
             this.solvePuzzle(puzzle);
             setTimeout(() => this.closePuzzle(), 1800);
@@ -2168,7 +2168,7 @@ class DoomChemistryGame {
                 feedbackEl.style.display = 'block';
                 feedbackEl.className = 'puzzle-feedback feedback-incorrect';
                 const dmgNote = this.godMode ? 'Shielded (0 HP)' : '-15 HP';
-                feedbackEl.innerHTML = `❌ <strong>Lab Hazard! (${dmgNote})</strong> ${puzzle.explanation}`;
+                feedbackEl.innerHTML = `${LabIcons.svg('cross')} <strong>Lab Hazard! (${dmgNote})</strong> ${puzzle.explanation}`;
             }
 
             setTimeout(() => {
@@ -2204,7 +2204,7 @@ class DoomChemistryGame {
         const door = this.doors.find(d => d.puzzleId === puzzle.id);
         if (door && door.locked) {
             door.locked = false;
-            this.showTemporaryMessage(`🔓 ${door.label} Unlocked! (${this.puzzlesSolved}/${this.totalPuzzles} solved)`, '#00ff88');
+            this.showTemporaryMessage(`{{unlock}} ${door.label} Unlocked! (${this.puzzlesSolved}/${this.totalPuzzles} solved)`, '#00ff88');
         }
 
         setTimeout(() => this.showChemistryPun(), 2400);
@@ -2669,6 +2669,7 @@ class DoomChemistryGame {
         if (this.hoveredTarget && !this.currentPuzzle) {
             let promptText = '';
             let subText = '';
+            let showLock = false;
             const actionPrefix = this.isTouchDevice ? 'Tap SOLVE' : '[E] Use';
             if (this.hoveredTarget.kind === 'station') {
                 promptText = `${actionPrefix} ${this.hoveredTarget.obj.name}`;
@@ -2677,11 +2678,12 @@ class DoomChemistryGame {
                 const door = this.hoveredTarget.obj;
                 promptText = this.player.keys > 0
                     ? `${this.isTouchDevice ? 'Tap UNLOCK' : '[E] Unlock'} ${door.label} (Keycard)`
-                    : `🔒 ${door.label} — Solve Station #${door.puzzleId}`;
+                    : `${door.label} — Solve Station #${door.puzzleId}`;
+                showLock = this.player.keys <= 0;
                 subText = this.player.keys > 0 ? 'Master Keycard Ready' : 'Locked Security Door';
             }
 
-            const boxW = Math.max(280, promptText.length * 9.5 + 36);
+            const boxW = Math.max(280, promptText.length * 9.5 + 36 + (showLock ? 22 : 0));
             const boxH = 52;
             const bx = cx - boxW / 2;
             const by = cy + 32;
@@ -2695,7 +2697,12 @@ class DoomChemistryGame {
             this.ctx.textAlign = 'center';
             this.ctx.fillStyle = '#ffffff';
             this.ctx.font = 'bold 15px Courier New, monospace';
-            this.ctx.fillText(promptText, cx, by + 23);
+            const textX = showLock ? cx + 11 : cx;
+            this.ctx.fillText(promptText, textX, by + 23);
+            if (showLock) {
+                const textW = this.ctx.measureText(promptText).width;
+                this.drawPadlockIcon(textX - textW / 2 - 14, by + 17, '#ffd700');
+            }
             this.ctx.fillStyle = '#8ef5c8';
             this.ctx.font = '12px Courier New, monospace';
             this.ctx.fillText(subText, cx, by + 41);
@@ -3022,14 +3029,14 @@ class DoomChemistryGame {
     }
 
     startFloatingMolecules() {
-        const molecules = ['H₂O', 'CO₂', 'NH₃', 'CH₄', 'O₂', 'N₂', 'NaCl', '⚛️', '⚗️'];
+        const molecules = ['H₂O', 'CO₂', 'NH₃', 'CH₄', 'O₂', 'N₂', 'NaCl', '{{atom}}', '{{beaker}}'];
         setInterval(() => {
             if (this.gameStarted && !this.gameWon && !this.gameOver && Math.random() < 0.25) {
                 const container = document.getElementById('floating-molecules');
                 if (!container || container.childElementCount > 6) return;
                 const el = document.createElement('div');
                 el.className = 'floating-molecule';
-                el.textContent = molecules[Math.floor(Math.random() * molecules.length)];
+                LabIcons.set(el, molecules[Math.floor(Math.random() * molecules.length)]);
                 el.style.left = `${Math.random() * (window.innerWidth - 60)}px`;
                 container.appendChild(el);
                 setTimeout(() => el.remove(), 14000);
@@ -3050,7 +3057,7 @@ class DoomChemistryGame {
 
         const punEl = document.createElement('div');
         punEl.className = 'chemistry-pun show';
-        punEl.textContent = pun;
+        LabIcons.set(punEl, pun);
         container.appendChild(punEl);
 
         setTimeout(() => {
@@ -3080,6 +3087,25 @@ class DoomChemistryGame {
         setTimeout(() => flash.remove(), 900);
     }
 
+    // Small padlock drawn with canvas paths (used in the in-world door prompt).
+    drawPadlockIcon(x, y, color) {
+        const ctx = this.ctx;
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, y - 2, 4.5, Math.PI, 0);
+        ctx.lineTo(x + 4.5, y + 1);
+        ctx.moveTo(x - 4.5, y + 1);
+        ctx.lineTo(x - 4.5, y - 2);
+        ctx.stroke();
+        ctx.fillRect(x - 7, y + 1, 14, 10);
+        ctx.fillStyle = 'rgba(10, 18, 22, 0.9)';
+        ctx.fillRect(x - 1, y + 4, 2, 4);
+        ctx.restore();
+    }
+
     showTemporaryMessage(message, color = '#00ff88') {
         const existing = document.querySelectorAll('.temp-toast');
         existing.forEach(el => el.remove());
@@ -3088,7 +3114,7 @@ class DoomChemistryGame {
         msgEl.className = 'temp-toast';
         msgEl.style.color = color;
         msgEl.style.borderColor = color;
-        msgEl.textContent = message;
+        LabIcons.set(msgEl, message);
         document.body.appendChild(msgEl);
 
         setTimeout(() => msgEl.remove(), 2600);
@@ -3113,25 +3139,25 @@ class DoomChemistryGame {
         const timeStr = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
 
         let grade = 'A+';
-        let gradeEmoji = '🏆';
-        if (this.gameTime > 180) { grade = 'A'; gradeEmoji = '🥇'; }
-        if (this.gameTime > 360) { grade = 'B+'; gradeEmoji = '🥈'; }
-        if (this.gameTime > 600) { grade = 'B'; gradeEmoji = '🥉'; }
+        let gradeIcon = LabIcons.svg('trophy', 'lab-icon-gold');
+        if (this.gameTime > 180) { grade = 'A'; gradeIcon = LabIcons.svg('medal', 'lab-icon-gold'); }
+        if (this.gameTime > 360) { grade = 'B+'; gradeIcon = LabIcons.svg('medal', 'lab-icon-silver'); }
+        if (this.gameTime > 600) { grade = 'B'; gradeIcon = LabIcons.svg('medal', 'lab-icon-bronze'); }
         if (this.player.health < 60) { grade = grade.replace('+', ''); }
 
         const overlay = document.createElement('div');
         overlay.className = 'end-overlay win-overlay';
         overlay.innerHTML = `
-            <h1>🎉 EXPERIMENT COMPLETE! 🎉</h1>
-            <h2>🧪 You escaped the Chemistry Laboratory!</h2>
+            <h1>${LabIcons.svg('sparkle')} EXPERIMENT COMPLETE! ${LabIcons.svg('sparkle')}</h1>
+            <h2>${LabIcons.svg('flask')} You escaped the Chemistry Laboratory!</h2>
             <div class="end-stats">
-                <p>🏆 Final Score: <span style="color:#ffd700">${this.score}</span> pts</p>
-                <p>⏱️ Time: <span style="color:#4ecdc4">${timeStr}</span></p>
-                <p>🧬 Puzzles Solved: <span style="color:#00ff88">${this.puzzlesSolved}/${this.totalPuzzles}</span></p>
-                <p>💚 Health Remaining: <span style="color:#00ff88">${this.player.health}%</span></p>
-                <p class="end-grade">${gradeEmoji} Grade: <span>${grade}</span> ${gradeEmoji}</p>
+                <p>${LabIcons.svg('trophy')} Final Score: <span style="color:#ffd700">${this.score}</span> pts</p>
+                <p>${LabIcons.svg('timer')} Time: <span style="color:#4ecdc4">${timeStr}</span></p>
+                <p>${LabIcons.svg('dna')} Puzzles Solved: <span style="color:#00ff88">${this.puzzlesSolved}/${this.totalPuzzles}</span></p>
+                <p>${LabIcons.svg('heart')} Health Remaining: <span style="color:#00ff88">${this.player.health}%</span></p>
+                <p class="end-grade">${gradeIcon} Grade: <span>${grade}</span> ${gradeIcon}</p>
             </div>
-            <button id="restartGame" class="primary-btn">🧪 Play Again</button>
+            <button id="restartGame" class="primary-btn">${LabIcons.svg('flask')} Play Again</button>
         `;
         document.body.appendChild(overlay);
         document.getElementById('restartGame').addEventListener('click', () => location.reload());
@@ -3145,13 +3171,13 @@ class DoomChemistryGame {
         const overlay = document.createElement('div');
         overlay.className = 'end-overlay gameover-overlay';
         overlay.innerHTML = `
-            <h1>☣️ CONTAINMENT BREACH ☣️</h1>
+            <h1>${LabIcons.svg('biohazard')} CONTAINMENT BREACH ${LabIcons.svg('biohazard')}</h1>
             <h2>Too many hazardous lab reactions!</h2>
             <div class="end-stats">
-                <p>🏆 Score: <span style="color:#ffd700">${this.score}</span> pts</p>
-                <p>🧬 Puzzles Solved: <span style="color:#4ecdc4">${this.puzzlesSolved}/${this.totalPuzzles}</span></p>
+                <p>${LabIcons.svg('trophy')} Score: <span style="color:#ffd700">${this.score}</span> pts</p>
+                <p>${LabIcons.svg('dna')} Puzzles Solved: <span style="color:#4ecdc4">${this.puzzlesSolved}/${this.totalPuzzles}</span></p>
             </div>
-            <button id="retryGame" class="primary-btn">🔄 Retry Experiment</button>
+            <button id="retryGame" class="primary-btn">${LabIcons.svg('retry')} Retry Experiment</button>
         `;
         document.body.appendChild(overlay);
         document.getElementById('retryGame').addEventListener('click', () => location.reload());

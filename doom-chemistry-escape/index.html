@@ -689,18 +689,18 @@
 
         <div id="startScreen">
             <h1>DOOM</h1>
-            <h2>⚗️ CHEMISTRY ESCAPE ROOM ⚗️</h2>
+            <h2><i data-icon="beaker"></i> CHEMISTRY ESCAPE ROOM <i data-icon="beaker"></i></h2>
             <p class="start-desc">
                 You are locked inside a 6-sector chemistry research facility. Explore the 3D lab,
                 solve all 6 interactive chemistry stations to unlock blast doors, grab health packs
                 and the master keycard, and escape!
             </p>
             <div class="mode-selector" role="group" aria-label="Game Mode">
-                <button type="button" class="mode-btn selected" data-mode="hangar">🏛️ Grand Hangar (IB Atomic Structure — 6 Qs)</button>
-                <button type="button" class="mode-btn" data-mode="full">🔥 Full Facility (2 Floors — 12 Qs)</button>
-                <button type="button" class="mode-btn" data-mode="classic">🧪 Classic Compact Lab (6 Qs)</button>
+                <button type="button" class="mode-btn selected" data-mode="hangar"><i data-icon="columns"></i> Grand Hangar (IB Atomic Structure — 6 Qs)</button>
+                <button type="button" class="mode-btn" data-mode="full"><i data-icon="flame"></i> Full Facility (2 Floors — 12 Qs)</button>
+                <button type="button" class="mode-btn" data-mode="classic"><i data-icon="flask"></i> Classic Compact Lab (6 Qs)</button>
             </div>
-            <button id="startButton" class="primary-btn">🧪 START EXPERIMENT</button>
+            <button id="startButton" class="primary-btn"><i data-icon="flask"></i> START EXPERIMENT</button>
             <div class="start-controls">
                 <div><b>W / A / S / D</b> — Move &amp; Strafe</div>
                 <div><b>Mouse / Arrows</b> — Look Around</div>
@@ -717,11 +717,11 @@
                     <div id="joystickKnob"></div>
                 </div>
                 <button id="touchZapBtn" type="button">
-                    <span style="font-size: 22px;">⚡</span>
+                    <span style="font-size: 22px;" data-icon="bolt"></span>
                     <span>ZAP</span>
                 </button>
                 <button id="touchInteractBtn" type="button">
-                    <span id="touchInteractIcon" style="font-size: 24px;">🧪</span>
+                    <span id="touchInteractIcon" style="font-size: 24px;" data-icon="flask"></span>
                     <span id="touchInteractLabel">USE</span>
                 </button>
             </div>
@@ -771,17 +771,17 @@
                 </div>
 
                 <div class="hud-actions">
-                    <button id="helpToggle" class="hud-btn">❓ Controls (H)</button>
-                    <button id="soundToggle" class="hud-btn">🔊 SFX: ON</button>
+                    <button id="helpToggle" class="hud-btn"><i data-icon="help"></i> Controls (H)</button>
+                    <button id="soundToggle" class="hud-btn"><i data-icon="soundOn"></i> SFX: ON</button>
                 </div>
             </div>
         </div>
 
         <div id="puzzleModal">
-            <h2 id="puzzleTitle">⚗️ Chemistry Challenge</h2>
+            <h2 id="puzzleTitle"><i data-icon="beaker"></i> Chemistry Challenge</h2>
             <div id="puzzleContent"></div>
             <div class="modal-actions">
-                <button id="submitAnswer">🔬 Submit Answer</button>
+                <button id="submitAnswer"><i data-icon="microscope"></i> Submit Answer</button>
                 <button id="closePuzzle">Close (ESC)</button>
             </div>
         </div>
@@ -790,6 +790,7 @@
         <div id="chemistry-puns"></div>
     </div>
 
+    <script src="icons.js"></script>
     <script src="game.js"></script>
 </body>
 </html>
