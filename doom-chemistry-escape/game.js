@@ -42,10 +42,33 @@ class DoomChemistryGame {
 
         this.score = 0;
         this.puzzlesSolved = 0;
+        this.floorPuzzlesSolved = 0;
+        this.currentFloor = 1;
+        this.maxFloors = 1; // 1 = Quick Lab (6 puzzles), 2 = Full Facility (12 puzzles)
         this.totalPuzzles = 6;
         this.gameTime = 0;
         this.gameStartTime = 0;
         this.lastFrameTime = performance.now();
+
+        // DOOM-inspired features (f_wipe, p_pspr, st_stuff, p_enemy, p_telept, m_cheat)
+        this.godMode = false;
+        this.cheatBuffer = '';
+        this.enemies = [];
+        this.teleporter = null;
+        this.neutralizerFlash = 0;
+        this.neutralizerCooldown = 0;
+        this.hitCooldown = 0;
+        this.faceMood = 'normal'; // normal | grin | hurt | ouch
+        this.faceMoodTimer = 0;
+        this.faceLookDir = 0; // -1 left, 0 center, 1 right
+        this.faceLookTimer = 1.5;
+
+        // DOOM screen-melt wipe state (inspired by f_wipe.c)
+        this.wipeActive = false;
+        this.wipeCanvas = document.createElement('canvas');
+        this.wipeCtx = this.wipeCanvas.getContext('2d');
+        this.wipeOffsets = [];
+        this.wipeCols = 80;
 
         // Input handling
         this.keys = {};
@@ -177,6 +200,93 @@ class DoomChemistryGame {
             }
         ];
 
+        // Floor 2: Advanced Chemistry Puzzles
+        this.advancedPuzzles = [
+            {
+                id: 7,
+                type: 'orbital-configuration',
+                title: '⚛️ Electron Configuration',
+                question: 'What is the ground-state electron configuration of Iron (Fe, atomic number 26)?',
+                options: ['[Ar] 3d⁶ 4s²', '[Ar] 3d⁸', '[Ne] 3s² 3p⁶ 3d⁸', '[Kr] 3d⁶ 4s²'],
+                correct: 0,
+                explanation: 'Iron has 26 electrons: Argon (18) + 4s² (2) + 3d⁶ (6) = [Ar] 3d⁶ 4s².',
+                reward: 220,
+                funFact: 'Unpaired 3d electrons are what make iron strongly magnetic!'
+            },
+            {
+                id: 8,
+                type: 'thermodynamics',
+                title: '🔥 Thermodynamics Challenge',
+                question: 'For an endothermic reaction, which statement is correct?',
+                options: [
+                    'ΔH < 0, energy is released',
+                    'ΔH > 0, energy is absorbed',
+                    'ΔH = 0, no energy change',
+                    'ΔH < 0, energy is absorbed'
+                ],
+                correct: 1,
+                explanation: 'Endothermic reactions absorb heat from their surroundings, so ΔH > 0.',
+                reward: 180,
+                funFact: 'Instant cold packs use an endothermic reaction (ammonium nitrate dissolving in water)!'
+            },
+            {
+                id: 9,
+                type: 'organic-chemistry',
+                title: '🧬 Organic Functional Groups',
+                question: 'Which functional group defines carboxylic acids (like acetic acid in vinegar)?',
+                options: ['-OH (hydroxyl)', '-COOH (carboxyl)', '-CHO (aldehyde)', '-CO- (ketone)'],
+                correct: 1,
+                explanation: 'Carboxylic acids always contain the -COOH (carboxyl) functional group.',
+                reward: 160,
+                funFact: 'Citric acid, formic acid, and acetic acid are all carboxylic acids!'
+            },
+            {
+                id: 10,
+                type: 'kinetics',
+                title: '⏱️ Reaction Kinetics',
+                question: 'If doubling [A] makes the reaction rate 4× faster, what is the reaction order with respect to A?',
+                options: ['0 (zero order)', '1 (first order)', '2 (second order)', '3 (third order)'],
+                correct: 2,
+                explanation: 'Since Rate = k[A]ⁿ and 2ⁿ = 4, n = 2 (second order).',
+                reward: 240,
+                funFact: 'Catalysts speed up reactions by lowering the activation energy barrier!'
+            },
+            {
+                id: 11,
+                type: 'equilibrium',
+                title: '⚖️ Le Chatelier’s Principle',
+                question: 'For N₂(g) + 3H₂(g) ⇌ 2NH₃(g), if pressure increases, equilibrium shifts:',
+                options: [
+                    'Left (toward reactants)',
+                    'Right (toward products)',
+                    'No change at all',
+                    'Reaction stops'
+                ],
+                correct: 1,
+                explanation: 'Higher pressure favors fewer gas moles: 4 moles (left) → 2 moles (right).',
+                reward: 200,
+                funFact: 'The Haber-Bosch process uses high pressure to produce ammonia for world agriculture!'
+            },
+            {
+                id: 12,
+                type: 'electrochemistry',
+                title: '🔋 Electrochemistry',
+                question: 'In a galvanic (voltaic) cell, electrons flow through the external wire from:',
+                options: [
+                    'Cathode to anode',
+                    'Anode to cathode',
+                    'Salt bridge to anode',
+                    'Electrolyte to cathode'
+                ],
+                correct: 1,
+                explanation: 'Oxidation happens at the anode (releasing electrons), which flow to the cathode.',
+                reward: 190,
+                funFact: 'Mnemonic: "An Ox" (Anode = Oxidation) and "Red Cat" (Reduction = Cathode)!'
+            }
+        ];
+
+        this.allPuzzles = [...this.chemistryPuzzles, ...this.advancedPuzzles];
+
         this.resizeCanvas();
         this.initializeTextures();
         this.init();
@@ -218,7 +328,10 @@ class DoomChemistryGame {
             periodicTable: () => this.createPeriodicTableTexture(false),
             periodicTableSolved: () => this.createPeriodicTableTexture(true),
             healthPack: () => this.createHealthPackTexture(),
-            keyCard: () => this.createKeyCardTexture()
+            keyCard: () => this.createKeyCardTexture(),
+            acidSlime: () => this.createRogueMoleculeTexture('#39ff14', '#00b894', 'H⁺'),
+            radicalOrb: () => this.createRogueMoleculeTexture('#ff4dff', '#a855f7', 'OH•'),
+            teleporter: () => this.createTeleporterTexture()
         };
 
         for (const [name, fn] of Object.entries(builders)) {
@@ -567,12 +680,74 @@ class DoomChemistryGame {
         return canvas;
     }
 
+    createRogueMoleculeTexture(glowColor, coreColor, label) {
+        const s = this.TEXTURE_SIZE;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = s;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, s, s);
+
+        // Outer plasma halo
+        ctx.fillStyle = glowColor;
+        ctx.beginPath();
+        ctx.arc(32, 32, 22, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Inner unstable nucleus
+        ctx.fillStyle = coreColor;
+        ctx.beginPath();
+        ctx.arc(32, 32, 16, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Orbiting electron dots
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(10, 20, 5, 5);
+        ctx.fillRect(49, 40, 5, 5);
+        ctx.fillRect(44, 12, 4, 4);
+
+        // Angry cartoon eyes + symbol
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(23, 25, 5, 5);
+        ctx.fillRect(36, 25, 5, 5);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 11px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, 32, 43);
+
+        return canvas;
+    }
+
+    createTeleporterTexture() {
+        const s = this.TEXTURE_SIZE;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = s;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, s, s);
+
+        // Swirling DOOM portal rings
+        const colors = ['#7c3aed', '#a855f7', '#38bdf8', '#e0f2fe'];
+        colors.forEach((col, i) => {
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.arc(32, 32, 28 - i * 6, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('NEXT', 32, 35);
+
+        return canvas;
+    }
+
     // ==================== INITIALIZATION & LEVEL ====================
 
     init() {
         this.setupEventListeners();
-        this.generateLevel();
+        this.generateLevel(1);
         this.updateHUD();
+        this.renderChemistFace();
         this.startFloatingMolecules();
         this.lastFrameTime = performance.now();
         this.gameLoop();
@@ -619,7 +794,16 @@ class DoomChemistryGame {
         }
     }
 
-    generateLevel() {
+    generateLevel(floor = 1) {
+        this.currentFloor = floor;
+        this.floorPuzzlesSolved = 0;
+        this.teleporter = null;
+
+        // Reset player start position
+        this.player.x = 1.5 * this.TILE_SIZE;
+        this.player.y = 1.5 * this.TILE_SIZE;
+        this.player.angle = 0.35;
+
         // 2D grid map: 0 = floor, 1 = wall, 2 = door, 3 = puzzle station
         this.map = [
             [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
@@ -633,8 +817,8 @@ class DoomChemistryGame {
             [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
         ];
 
-        // Wall textures: 1 = metal lab wall, 2 = brick wall
-        this.wallTypes = [
+        // Wall textures: Floor 1 = steel lab + brick accents, Floor 2 = inverted brick/reactor wing
+        this.wallTypes = floor === 1 ? [
             [1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1],
             [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1],
             [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1],
@@ -644,26 +828,41 @@ class DoomChemistryGame {
             [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1],
             [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1],
             [2, 2, 2, 1, 1, 1, 1, 1, 2, 2, 2, 2]
+        ] : [
+            [2, 2, 2, 2, 1, 1, 1, 2, 2, 2, 2, 2],
+            [2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 2],
+            [2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 2],
+            [2, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2],
+            [2, 1, 1, 1, 2, 0, 1, 1, 1, 1, 1, 2],
+            [2, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2],
+            [2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 2],
+            [2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 2],
+            [1, 1, 1, 2, 2, 2, 2, 2, 1, 1, 1, 1]
         ];
 
-        // Doors linked to puzzle IDs (openProgress 0 = closed, 1 = open)
+        const baseId = floor === 1 ? 0 : 6;
+
+        // Doors linked to puzzle IDs
         this.doors = [
-            { mapX: 4, mapY: 3, locked: true, puzzleId: 1, openProgress: 0, label: 'Sector B Door' },
-            { mapX: 8, mapY: 3, locked: true, puzzleId: 2, openProgress: 0, label: 'Sector C Door' },
-            { mapX: 4, mapY: 5, locked: true, puzzleId: 3, openProgress: 0, label: 'Sector D Door' },
-            { mapX: 8, mapY: 5, locked: true, puzzleId: 4, openProgress: 0, label: 'Sector F Door' },
-            { mapX: 1, mapY: 4, locked: true, puzzleId: 5, openProgress: 0, label: 'West Shortcut' },
-            { mapX: 10, mapY: 4, locked: true, puzzleId: 6, openProgress: 0, label: 'East Shortcut' }
+            { mapX: 4, mapY: 3, locked: true, puzzleId: baseId + 1, openProgress: 0, label: 'Sector B Door' },
+            { mapX: 8, mapY: 3, locked: true, puzzleId: baseId + 2, openProgress: 0, label: 'Sector C Door' },
+            { mapX: 4, mapY: 5, locked: true, puzzleId: baseId + 3, openProgress: 0, label: 'Sector D Door' },
+            { mapX: 8, mapY: 5, locked: true, puzzleId: baseId + 4, openProgress: 0, label: 'Sector F Door' },
+            { mapX: 1, mapY: 4, locked: true, puzzleId: baseId + 5, openProgress: 0, label: 'West Shortcut' },
+            { mapX: 10, mapY: 4, locked: true, puzzleId: baseId + 6, openProgress: 0, label: 'East Shortcut' }
         ];
 
-        // All 6 puzzle stations — each is active until solved!
+        const names = floor === 1
+            ? ['Periodic Table Terminal', 'Equation Synthesizer', 'Molecular Microscope', 'Stoichiometry Console', 'pH Analyzer', 'Gas Law Chamber']
+            : ['Orbital Spectrometer', 'Calorimetry Bay', 'Organic Synth Desk', 'Kinetics Monitor', 'Equilibrium Reactor', 'Voltaic Cell Bench'];
+
         this.puzzleStations = [
-            { mapX: 2, mapY: 2, puzzleId: 1, solved: false, type: 'computer', name: 'Periodic Table Terminal' },
-            { mapX: 6, mapY: 2, puzzleId: 2, solved: false, type: 'periodicTable', name: 'Equation Synthesizer' },
-            { mapX: 10, mapY: 2, puzzleId: 3, solved: false, type: 'microscope', name: 'Molecular Microscope' },
-            { mapX: 2, mapY: 6, puzzleId: 4, solved: false, type: 'computer', name: 'Stoichiometry Console' },
-            { mapX: 6, mapY: 6, puzzleId: 5, solved: false, type: 'periodicTable', name: 'pH Analyzer' },
-            { mapX: 10, mapY: 6, puzzleId: 6, solved: false, type: 'microscope', name: 'Gas Law Chamber' }
+            { mapX: 2, mapY: 2, puzzleId: baseId + 1, solved: false, type: 'computer', name: names[0] },
+            { mapX: 6, mapY: 2, puzzleId: baseId + 2, solved: false, type: 'periodicTable', name: names[1] },
+            { mapX: 10, mapY: 2, puzzleId: baseId + 3, solved: false, type: 'microscope', name: names[2] },
+            { mapX: 2, mapY: 6, puzzleId: baseId + 4, solved: false, type: 'computer', name: names[3] },
+            { mapX: 6, mapY: 6, puzzleId: baseId + 5, solved: false, type: 'periodicTable', name: names[4] },
+            { mapX: 10, mapY: 6, puzzleId: baseId + 6, solved: false, type: 'microscope', name: names[5] }
         ];
 
         this.puzzleStations.forEach(station => {
@@ -675,6 +874,43 @@ class DoomChemistryGame {
             { mapX: 3, mapY: 1, type: 'health', value: 25 },
             { mapX: 9, mapY: 7, type: 'health', value: 25 },
             { mapX: 5, mapY: 4, type: 'key', value: 1 }
+        ];
+
+        // School-safe DOOM enemies: Rogue Unstable Molecules patrolling lab rooms!
+        this.enemies = [
+            {
+                x: 6.5 * this.TILE_SIZE,
+                y: 3.2 * this.TILE_SIZE,
+                homeX: 6.5 * this.TILE_SIZE,
+                homeY: 3.2 * this.TILE_SIZE,
+                speed: 55,
+                alive: true,
+                texKey: 'acidSlime',
+                name: 'HCl Acid Vapor',
+                reaction: 'HCl + NaOH → NaCl + H₂O (Neutralized!)'
+            },
+            {
+                x: 6.8 * this.TILE_SIZE,
+                y: 7.2 * this.TILE_SIZE,
+                homeX: 6.8 * this.TILE_SIZE,
+                homeY: 7.2 * this.TILE_SIZE,
+                speed: 60,
+                alive: true,
+                texKey: 'radicalOrb',
+                name: 'Hydroxyl Radical (OH•)',
+                reaction: 'Free Radical stabilized with Antioxidant!'
+            },
+            {
+                x: 9.5 * this.TILE_SIZE,
+                y: 3.0 * this.TILE_SIZE,
+                homeX: 9.5 * this.TILE_SIZE,
+                homeY: 3.0 * this.TILE_SIZE,
+                speed: 62,
+                alive: true,
+                texKey: 'acidSlime',
+                name: 'Sulfuric Mist (H₂SO₄)',
+                reaction: 'H₂SO₄ + 2NaOH → Na₂SO₄ + 2H₂O (Neutralized!)'
+            }
         ];
     }
 
@@ -725,6 +961,32 @@ class DoomChemistryGame {
             // Interact with nearby station or door
             if (e.code === 'KeyE' && this.gameStarted && !this.gameWon && !this.gameOver && !this.currentPuzzle) {
                 this.interact();
+            }
+
+            // Fire Base-Neutralizer (Space)
+            if (e.code === 'Space' && this.gameStarted && !this.gameWon && !this.gameOver && !this.currentPuzzle) {
+                e.preventDefault();
+                this.fireNeutralizer();
+            }
+
+            // Classic DOOM cheat code listener (m_cheat.c inspired!)
+            if (this.gameStarted && !this.currentPuzzle && e.key && e.key.length === 1) {
+                this.cheatBuffer = (this.cheatBuffer + e.key.toLowerCase()).slice(-8);
+                if (this.cheatBuffer.endsWith('iddqd')) {
+                    this.godMode = !this.godMode;
+                    this.player.health = this.player.maxHealth;
+                    this.setFaceMood('grin', 2.0);
+                    this.playSound(880, 180, 'triangle');
+                    this.showTemporaryMessage(
+                        this.godMode ? '🛡️ IDDQD: Lab Safety Shield ACTIVATED!' : '🛡️ Lab Safety Shield Deactivated',
+                        '#ffd700'
+                    );
+                } else if (this.cheatBuffer.endsWith('idkfa')) {
+                    this.player.keys += 3;
+                    this.setFaceMood('grin', 2.0);
+                    this.playSound(1047, 200, 'triangle');
+                    this.showTemporaryMessage('🗝️ IDKFA: +3 Master Keycards Granted!', '#ffd700');
+                }
             }
         });
 
@@ -786,6 +1048,17 @@ class DoomChemistryGame {
         if (helpBtn) {
             helpBtn.addEventListener('click', () => this.toggleInstructions());
         }
+
+        // Mode selector buttons (Floor 1 Quick vs Full 2-Floor Lab)
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('selected'));
+                btn.classList.add('selected');
+                this.maxFloors = parseInt(btn.dataset.mode, 10) || 1;
+                this.totalPuzzles = this.maxFloors * 6;
+                this.updateHUD();
+            });
+        });
 
         // Puzzle option click selection (supports clicking child spans too)
         document.addEventListener('click', (e) => {
@@ -933,6 +1206,23 @@ class DoomChemistryGame {
                 }
             });
         }
+
+        // iPad ZAP (Base-Neutralizer) button
+        const zapBtn = document.getElementById('touchZapBtn');
+        if (zapBtn) {
+            zapBtn.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                if (this.gameStarted && !this.currentPuzzle && !this.gameWon && !this.gameOver) {
+                    this.fireNeutralizer();
+                }
+            }, { passive: false });
+
+            zapBtn.addEventListener('click', () => {
+                if (this.gameStarted && !this.currentPuzzle && !this.gameWon && !this.gameOver) {
+                    this.fireNeutralizer();
+                }
+            });
+        }
     }
 
     syncTouchControlsVisibility() {
@@ -974,10 +1264,12 @@ class DoomChemistryGame {
         const startScreen = document.getElementById('startScreen');
         if (startScreen) startScreen.style.display = 'none';
 
+        this.totalPuzzles = this.maxFloors * 6;
         this.gameStarted = true;
         this.gameStartTime = Date.now();
         this.lastFrameTime = performance.now();
         this.resizeCanvas();
+        this.triggerScreenMelt('#0b1917');
         this.syncTouchControlsVisibility();
         this.requestPointerLockSafe();
 
@@ -986,8 +1278,81 @@ class DoomChemistryGame {
         setTimeout(() => this.playSound(659, 140, 'triangle'), 100);
         setTimeout(() => this.playSound(784, 220, 'triangle'), 200);
 
-        this.showTemporaryMessage('🧪 Solve all 6 chemistry stations to escape the lab!', '#00ff88');
+        this.showTemporaryMessage('🧪 Solve the chemistry stations & zap rogue molecules (Space / ZAP)!', '#00ff88');
         setTimeout(() => this.showChemistryPun(), 2800);
+    }
+
+    // Classic DOOM column-melt screen wipe (inspired by f_wipe.c)
+    triggerScreenMelt(fillColor = null) {
+        this.wipeCanvas.width = this.canvas.width;
+        this.wipeCanvas.height = this.canvas.height;
+        if (fillColor) {
+            this.wipeCtx.fillStyle = fillColor;
+            this.wipeCtx.fillRect(0, 0, this.wipeCanvas.width, this.wipeCanvas.height);
+            this.wipeCtx.fillStyle = '#ff3b3b';
+            this.wipeCtx.font = 'bold 42px Courier New, monospace';
+            this.wipeCtx.textAlign = 'center';
+            this.wipeCtx.fillText(`FLOOR ${this.currentFloor}`, this.wipeCanvas.width / 2, this.wipeCanvas.height / 2);
+            this.wipeCtx.textAlign = 'left';
+        } else {
+            this.wipeCtx.drawImage(this.canvas, 0, 0);
+        }
+
+        // Staggered column start delays just like DOOM's wipe_initMelt
+        this.wipeOffsets = new Float32Array(this.wipeCols);
+        this.wipeOffsets[0] = -(Math.random() * 14);
+        for (let i = 1; i < this.wipeCols; i++) {
+            const r = Math.floor(Math.random() * 3) - 1;
+            this.wipeOffsets[i] = Math.max(-15, Math.min(0, this.wipeOffsets[i - 1] + r * 3));
+        }
+        this.wipeActive = true;
+    }
+
+    setFaceMood(mood, duration = 1.4) {
+        this.faceMood = mood;
+        this.faceMoodTimer = duration;
+    }
+
+    fireNeutralizer() {
+        if (this.neutralizerCooldown > 0) return;
+        this.neutralizerCooldown = 0.35;
+        this.neutralizerFlash = 1.0;
+
+        // Crisp sci-fi neutralizer spray sound
+        this.playSound(920, 90, 'sawtooth', 0.06);
+        setTimeout(() => this.playSound(520, 110, 'triangle', 0.05), 50);
+
+        // Check if aiming at any living rogue molecule within range
+        const maxRange = 4.8 * this.TILE_SIZE;
+        let hitEnemy = null;
+        let bestDist = maxRange;
+
+        for (const enemy of this.enemies) {
+            if (!enemy.alive) continue;
+            const dx = enemy.x - this.player.x;
+            const dy = enemy.y - this.player.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > bestDist) continue;
+
+            let angleDiff = Math.atan2(dy, dx) - this.player.angle;
+            while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+            while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+
+            if (Math.abs(angleDiff) < 0.28 && this.hasLineOfSight(this.player.x, this.player.y, enemy.x, enemy.y)) {
+                bestDist = dist;
+                hitEnemy = enemy;
+            }
+        }
+
+        if (hitEnemy) {
+            hitEnemy.alive = false;
+            this.score += 75;
+            this.healFlash = 0.35;
+            this.setFaceMood('grin', 1.6);
+            this.playSound(660, 120, 'sine');
+            setTimeout(() => this.playSound(990, 180, 'triangle'), 80);
+            this.showTemporaryMessage(`⚡ ${hitEnemy.reaction} (+75 pts)`, '#38bdf8');
+        }
     }
 
     // ==================== GAME LOOP & UPDATE ====================
@@ -1014,23 +1379,127 @@ class DoomChemistryGame {
             }
         }
 
-        // Decay screen flashes
+        // Decay screen flashes & cooldowns
         if (this.damageFlash > 0) this.damageFlash = Math.max(0, this.damageFlash - dt * 2.2);
         if (this.healFlash > 0) this.healFlash = Math.max(0, this.healFlash - dt * 2.2);
+        if (this.neutralizerFlash > 0) this.neutralizerFlash = Math.max(0, this.neutralizerFlash - dt * 4.5);
+        if (this.neutralizerCooldown > 0) this.neutralizerCooldown = Math.max(0, this.neutralizerCooldown - dt);
+        if (this.hitCooldown > 0) this.hitCooldown = Math.max(0, this.hitCooldown - dt);
+
+        // Update DOOM Chemist Face animation
+        if (this.faceMoodTimer > 0) {
+            this.faceMoodTimer -= dt;
+            if (this.faceMoodTimer <= 0) this.faceMood = 'normal';
+        }
+        this.faceLookTimer -= dt;
+        if (this.faceLookTimer <= 0) {
+            this.faceLookDir = Math.floor(Math.random() * 3) - 1;
+            this.faceLookTimer = 1.2 + Math.random() * 1.8;
+        }
+
+        // Advance DOOM screen-melt wipe
+        if (this.wipeActive) {
+            let allDone = true;
+            for (let i = 0; i < this.wipeCols; i++) {
+                if (this.wipeOffsets[i] < 0) {
+                    this.wipeOffsets[i] += dt * 45;
+                    allDone = false;
+                } else if (this.wipeOffsets[i] < this.canvas.height) {
+                    const speed = Math.min(950, 260 + this.wipeOffsets[i] * 2.4);
+                    this.wipeOffsets[i] += dt * speed;
+                    if (this.wipeOffsets[i] < this.canvas.height) allDone = false;
+                }
+            }
+            if (allDone) this.wipeActive = false;
+        }
 
         // Only move & interact when no puzzle modal is open
         if (!this.currentPuzzle) {
             this.handleMovement(dt);
+            this.updateEnemies(dt);
             this.checkItemCollisions();
+            this.checkTeleporter();
             this.updateHoveredTarget();
         }
 
         this.updateHUD();
+        this.renderChemistFace();
 
-        // Single-trigger win check
-        if (this.puzzlesSolved >= this.totalPuzzles && !this.gameWon) {
-            this.gameWon = true;
-            this.showWinScreen();
+        // Check floor completion / win condition
+        if (this.floorPuzzlesSolved >= 6) {
+            if (this.currentFloor < this.maxFloors) {
+                if (!this.teleporter) {
+                    this.teleporter = { mapX: 5, mapY: 4 };
+                    this.playSound(440, 180, 'triangle');
+                    setTimeout(() => this.playSound(880, 280, 'triangle'), 140);
+                    this.showTemporaryMessage('🌀 Floor 1 Complete! Step into the Purple Teleporter in the center hall for Floor 2!', '#c084fc');
+                }
+            } else if (!this.gameWon) {
+                this.gameWon = true;
+                this.showWinScreen();
+            }
+        }
+    }
+
+    updateEnemies(dt) {
+        const t = performance.now() * 0.002;
+        for (let i = 0; i < this.enemies.length; i++) {
+            const enemy = this.enemies[i];
+            if (!enemy.alive) continue;
+
+            const dx = this.player.x - enemy.x;
+            const dy = this.player.y - enemy.y;
+            const dist = Math.hypot(dx, dy);
+
+            let vx = 0;
+            let vy = 0;
+            // Gently drift toward player if visible & within 3.2 tiles, otherwise patrol near home
+            if (dist < 3.2 * this.TILE_SIZE && dist > 18 && this.hasLineOfSight(enemy.x, enemy.y, this.player.x, this.player.y)) {
+                vx = (dx / dist) * enemy.speed;
+                vy = (dy / dist) * enemy.speed;
+            } else {
+                const targetX = enemy.homeX + Math.cos(t + i * 2.1) * 28;
+                const targetY = enemy.homeY + Math.sin(t * 0.9 + i * 1.7) * 28;
+                vx = (targetX - enemy.x) * 1.4;
+                vy = (targetY - enemy.y) * 1.4;
+            }
+
+            const nextX = enemy.x + vx * dt;
+            const nextY = enemy.y + vy * dt;
+            if (!this.checkGridCollision(nextX, enemy.y, 12)) enemy.x = nextX;
+            if (!this.checkGridCollision(enemy.x, nextY, 12)) enemy.y = nextY;
+
+            // Contact hazard with cooldown
+            if (dist < 28 && this.hitCooldown <= 0) {
+                this.hitCooldown = 1.6;
+                if (!this.godMode) {
+                    this.player.health = Math.max(0, this.player.health - 10);
+                    this.damageFlash = 0.75;
+                    this.setFaceMood('ouch', 1.2);
+                    this.playSound(160, 180, 'sawtooth', 0.08);
+                    this.showTemporaryMessage(`☣️ ${enemy.name} splash! (-10 HP) — Use Space / ZAP to neutralize!`, '#ff6b6b');
+                    if (this.player.health <= 0 && !this.gameOver) {
+                        this.gameOver = true;
+                        this.showGameOverScreen();
+                    }
+                }
+            }
+        }
+    }
+
+    checkTeleporter() {
+        if (!this.teleporter) return;
+        const tx = this.teleporter.mapX * this.TILE_SIZE + this.TILE_SIZE / 2;
+        const ty = this.teleporter.mapY * this.TILE_SIZE + this.TILE_SIZE / 2;
+        if (Math.hypot(this.player.x - tx, this.player.y - ty) < 34) {
+            // Classic DOOM teleporter transition into Floor 2!
+            this.playSound(330, 140, 'sine');
+            setTimeout(() => this.playSound(660, 160, 'triangle'), 90);
+            setTimeout(() => this.playSound(1320, 260, 'sine'), 180);
+            this.generateLevel(this.currentFloor + 1);
+            this.triggerScreenMelt('#1c1033');
+            this.setFaceMood('grin', 2.0);
+            this.showTemporaryMessage('🌀 Teleported to Floor 2: Advanced Chemistry Lab!', '#c084fc');
         }
     }
 
@@ -1240,7 +1709,7 @@ class DoomChemistryGame {
     // ==================== PUZZLES & QUIZZES ====================
 
     showPuzzle(puzzleId) {
-        const puzzle = this.chemistryPuzzles.find(p => p.id === puzzleId);
+        const puzzle = this.allPuzzles.find(p => p.id === puzzleId);
         if (!puzzle) return;
 
         this.currentPuzzle = puzzle;
@@ -1331,15 +1800,19 @@ class DoomChemistryGame {
             this.solvePuzzle(puzzle);
             setTimeout(() => this.closePuzzle(), 1800);
         } else {
-            this.player.health = Math.max(0, this.player.health - 15);
+            if (!this.godMode) {
+                this.player.health = Math.max(0, this.player.health - 15);
+            }
             this.damageFlash = 0.85;
+            this.setFaceMood('ouch', 2.0);
             this.playSound(190, 220, 'sawtooth', 0.08);
             setTimeout(() => this.playSound(140, 260, 'sawtooth', 0.08), 140);
 
             if (feedbackEl) {
                 feedbackEl.style.display = 'block';
                 feedbackEl.className = 'puzzle-feedback feedback-incorrect';
-                feedbackEl.innerHTML = `❌ <strong>Lab Hazard! (-15 HP)</strong> ${puzzle.explanation}`;
+                const dmgNote = this.godMode ? 'Shielded (0 HP)' : '-15 HP';
+                feedbackEl.innerHTML = `❌ <strong>Lab Hazard! (${dmgNote})</strong> ${puzzle.explanation}`;
             }
 
             setTimeout(() => {
@@ -1358,7 +1831,9 @@ class DoomChemistryGame {
 
         if (station) station.solved = true;
         this.puzzlesSolved++;
+        this.floorPuzzlesSolved++;
         this.score += puzzle.reward;
+        this.setFaceMood('grin', 2.2);
 
         // Success chord
         this.playSound(523, 130, 'triangle');
@@ -1432,7 +1907,8 @@ class DoomChemistryGame {
         const rayDirX1 = dirX + planeX;
         const rayDirY1 = dirY + planeY;
 
-        // 1. FLOOR & CEILING CASTING (scanline-by-scanline)
+        // 1. FLOOR & CEILING CASTING (scanline-by-scanline with DOOM p_lights pulse)
+        const labLightPulse = 0.96 + Math.sin(performance.now() * 0.0035) * 0.04;
         for (let y = 0; y < h; y++) {
             const isFloor = y >= horizonY;
             const p = isFloor ? (y - horizonY) : (horizonY - y);
@@ -1450,7 +1926,7 @@ class DoomChemistryGame {
             }
 
             const rowDistance = (0.5 * projScale) / p;
-            const shade = Math.max(0.15, Math.min(1.0, 1.0 - rowDistance / this.MAX_DEPTH));
+            const shade = Math.max(0.15, Math.min(1.0, (1.0 - rowDistance / this.MAX_DEPTH) * labLightPulse));
             const floorStepX = (rowDistance * (rayDirX1 - rayDirX0)) / w;
             const floorStepY = (rowDistance * (rayDirY1 - rayDirY0)) / w;
             let floorX = posX + rowDistance * rayDirX0;
@@ -1632,6 +2108,38 @@ class DoomChemistryGame {
             });
         }
 
+        // Rogue Unstable Molecules (school-safe DOOM enemies)
+        const enemyBob = Math.sin(performance.now() * 0.007) * 0.06;
+        for (const enemy of this.enemies) {
+            if (!enemy.alive) continue;
+            const sx = enemy.x / this.TILE_SIZE;
+            const sy = enemy.y / this.TILE_SIZE;
+            const distSq = (sx - posX) ** 2 + (sy - posY) ** 2;
+            sprites.push({
+                x: sx,
+                y: sy,
+                distSq,
+                tex: this.textureData[enemy.texKey] || this.textureData.acidSlime,
+                scale: 0.64,
+                vOffset: 0.08 + enemyBob
+            });
+        }
+
+        // Escape Teleporter Pad (when Floor 1 is cleared in 2-Floor mode)
+        if (this.teleporter) {
+            const sx = this.teleporter.mapX + 0.5;
+            const sy = this.teleporter.mapY + 0.5;
+            const distSq = (sx - posX) ** 2 + (sy - posY) ** 2;
+            sprites.push({
+                x: sx,
+                y: sy,
+                distSq,
+                tex: this.textureData.teleporter,
+                scale: 0.85 + Math.sin(performance.now() * 0.008) * 0.06,
+                vOffset: 0.05
+            });
+        }
+
         // Sort far to near
         sprites.sort((a, b) => b.distSq - a.distSq);
 
@@ -1686,6 +2194,9 @@ class DoomChemistryGame {
     renderOverlays() {
         const cx = this.canvas.width / 2;
         const cy = this.canvas.height / 2;
+
+        // First-person DOOM-style Base-Neutralizer Viewmodel (inspired by p_pspr.c)
+        this.renderNeutralizerViewmodel();
 
         // Damage / Heal screen tint
         if (this.damageFlash > 0) {
@@ -1767,6 +2278,152 @@ class DoomChemistryGame {
             this.ctx.fillText(msg, cx, 29);
             this.ctx.textAlign = 'left';
         }
+
+        // Classic DOOM screen-melt overlay (inspired by f_wipe.c)
+        if (this.wipeActive) {
+            const colW = Math.ceil(this.canvas.width / this.wipeCols);
+            for (let i = 0; i < this.wipeCols; i++) {
+                const offset = Math.max(0, this.wipeOffsets[i]);
+                if (offset < this.canvas.height) {
+                    const sx = Math.floor((i / this.wipeCols) * this.wipeCanvas.width);
+                    const sw = Math.ceil(this.wipeCanvas.width / this.wipeCols);
+                    this.ctx.drawImage(
+                        this.wipeCanvas,
+                        sx, 0, sw, this.wipeCanvas.height,
+                        i * colW, offset, colW, this.canvas.height
+                    );
+                }
+            }
+        }
+    }
+
+    renderNeutralizerViewmodel() {
+        const w = this.canvas.width;
+        const h = this.canvas.height;
+        const scale = Math.min(1.15, Math.max(0.65, w / 950));
+        const swayX = Math.cos(this.player.bobPhase * 0.5) * 14 * this.player.bobAmount * scale;
+        const swayY = Math.abs(Math.sin(this.player.bobPhase * 0.5)) * 12 * this.player.bobAmount * scale;
+        const recoilY = this.neutralizerFlash * 18 * scale;
+
+        const baseX = w / 2 + swayX;
+        const baseY = h + 10 + swayY + recoilY;
+
+        this.ctx.save();
+        this.ctx.translate(baseX, baseY);
+        this.ctx.scale(scale, scale);
+
+        // Energy beam / neutralization flash
+        if (this.neutralizerFlash > 0.1) {
+            const grad = this.ctx.createRadialGradient(0, -135, 4, 0, -135, 70 * this.neutralizerFlash);
+            grad.addColorStop(0, `rgba(224, 242, 254, ${this.neutralizerFlash})`);
+            grad.addColorStop(0.4, `rgba(56, 189, 248, ${this.neutralizerFlash * 0.8})`);
+            grad.addColorStop(1, 'rgba(0, 255, 136, 0)');
+            this.ctx.fillStyle = grad;
+            this.ctx.beginPath();
+            this.ctx.arc(0, -135, 70 * this.neutralizerFlash, 0, Math.PI * 2);
+            this.ctx.fill();
+        }
+
+        // Nozzle tip
+        this.ctx.fillStyle = '#94a3b8';
+        this.ctx.fillRect(-14, -128, 28, 18);
+        this.ctx.fillStyle = '#38bdf8';
+        this.ctx.fillRect(-8, -132, 16, 8);
+
+        // Main lab sprayer housing
+        this.ctx.fillStyle = '#334155';
+        this.ctx.fillRect(-34, -110, 68, 110);
+        this.ctx.strokeStyle = '#64748b';
+        this.ctx.lineWidth = 3;
+        this.ctx.strokeRect(-34, -110, 68, 110);
+
+        // Glowing bubbling NaOH reagent chamber
+        this.ctx.fillStyle = '#0f172a';
+        this.ctx.fillRect(-20, -96, 40, 52);
+        this.ctx.fillStyle = this.neutralizerFlash > 0 ? '#7dd3fc' : '#00e5a0';
+        this.ctx.fillRect(-16, -86, 32, 38);
+
+        // Reagent label
+        this.ctx.fillStyle = '#07151a';
+        this.ctx.font = 'bold 11px Courier New, monospace';
+        this.ctx.textAlign = 'center';
+        this.ctx.fillText('NaOH', 0, -64);
+
+        // Side fins
+        this.ctx.fillStyle = '#1e293b';
+        this.ctx.fillRect(-46, -70, 12, 60);
+        this.ctx.fillRect(34, -70, 12, 60);
+
+        this.ctx.restore();
+    }
+
+    // Classic DOOM Status Bar Face (inspired by st_stuff.c)
+    renderChemistFace() {
+        const faceCanvas = document.getElementById('chemistFace');
+        if (!faceCanvas) return;
+        const ctx = faceCanvas.getContext('2d');
+        const w = faceCanvas.width;
+        const h = faceCanvas.height;
+
+        ctx.fillStyle = '#111820';
+        ctx.fillRect(0, 0, w, h);
+
+        // White lab coat shoulders
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(8, 44, 40, 12);
+        ctx.fillStyle = '#00aa63';
+        ctx.fillRect(24, 46, 8, 10); // Green tie
+
+        // Hair (spiky scientist hair!)
+        ctx.fillStyle = this.player.health < 40 ? '#475569' : '#6b4423';
+        ctx.fillRect(14, 7, 28, 10);
+        ctx.fillRect(11, 11, 6, 8);
+        ctx.fillRect(39, 11, 6, 8);
+        if (this.faceMood === 'ouch') {
+            // Singed hair sticking up!
+            ctx.fillRect(18, 3, 4, 6);
+            ctx.fillRect(26, 2, 4, 6);
+            ctx.fillRect(34, 3, 4, 6);
+        }
+
+        // Face
+        ctx.fillStyle = '#f5cfa0';
+        ctx.fillRect(15, 14, 26, 29);
+
+        // Safety goggles frame
+        ctx.fillStyle = this.godMode ? '#ffd700' : '#38bdf8';
+        ctx.fillRect(14, 19, 13, 10);
+        ctx.fillRect(29, 19, 13, 10);
+        ctx.fillRect(27, 22, 2, 3);
+
+        // Goggle lenses
+        ctx.fillStyle = this.godMode ? '#fef08a' : '#e0f2fe';
+        ctx.fillRect(16, 21, 9, 6);
+        ctx.fillRect(31, 21, 9, 6);
+
+        // Pupils looking left/center/right
+        const px = this.faceLookDir * 2;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(19 + px, 23, 3, 3);
+        ctx.fillRect(34 + px, 23, 3, 3);
+
+        // Mouth expression
+        ctx.fillStyle = '#1e293b';
+        if (this.faceMood === 'grin') {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(21, 34, 14, 5);
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(21, 34, 14, 5);
+        } else if (this.faceMood === 'ouch') {
+            ctx.fillRect(24, 33, 8, 7);
+        } else if (this.player.health < 45) {
+            ctx.fillRect(22, 36, 12, 2);
+            ctx.fillRect(21, 38, 2, 2);
+            ctx.fillRect(33, 38, 2, 2);
+        } else {
+            ctx.fillRect(23, 35, 10, 2);
+        }
     }
 
     renderMinimap() {
@@ -1817,6 +2474,27 @@ class DoomChemistryGame {
             this.ctx.fillStyle = item.type === 'health' ? '#f87171' : '#facc15';
             this.ctx.beginPath();
             this.ctx.arc(ix, iy, 3, 0, Math.PI * 2);
+            this.ctx.fill();
+        }
+
+        // Rogue molecules on minimap
+        for (const enemy of this.enemies) {
+            if (!enemy.alive) continue;
+            const ex = minimapX + (enemy.x / this.TILE_SIZE) * tileSize;
+            const ey = minimapY + (enemy.y / this.TILE_SIZE) * tileSize;
+            this.ctx.fillStyle = '#d946ef';
+            this.ctx.beginPath();
+            this.ctx.arc(ex, ey, 3, 0, Math.PI * 2);
+            this.ctx.fill();
+        }
+
+        // Teleporter on minimap
+        if (this.teleporter) {
+            const tx = minimapX + (this.teleporter.mapX + 0.5) * tileSize;
+            const ty = minimapY + (this.teleporter.mapY + 0.5) * tileSize;
+            this.ctx.fillStyle = '#a855f7';
+            this.ctx.beginPath();
+            this.ctx.arc(tx, ty, 4.5, 0, Math.PI * 2);
             this.ctx.fill();
         }
 
@@ -1871,6 +2549,12 @@ class DoomChemistryGame {
 
         const solvedEl = document.getElementById('puzzlesSolved');
         if (solvedEl) solvedEl.textContent = this.puzzlesSolved;
+
+        const totalEl = document.getElementById('puzzlesTotal');
+        if (totalEl) totalEl.textContent = this.totalPuzzles;
+
+        const floorEl = document.getElementById('floorDisplay');
+        if (floorEl) floorEl.textContent = `${this.currentFloor}/${this.maxFloors}`;
 
         const keysEl = document.getElementById('keysFound');
         if (keysEl) keysEl.textContent = this.player.keys;
