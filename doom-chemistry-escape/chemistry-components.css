@@ -467,3 +467,26 @@
     from { box-shadow: 0 0 5px rgba(255, 215, 0, 0.5); }
     to { box-shadow: 0 0 15px rgba(255, 215, 0, 0.8); }
 }
+/* Kids edition */
+.puzzle-option.ruled-out {
+    opacity: 0.45;
+    text-decoration: line-through;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+.read-aloud-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px auto 8px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    border: 2px solid #4ecdc4;
+    background: rgba(78, 205, 196, 0.12);
+    color: #4ecdc4;
+    font: bold 15px 'Courier New', monospace;
+    cursor: pointer;
+}
+.read-aloud-btn:hover { background: rgba(78, 205, 196, 0.25); }
+.puzzle-question { font-size: 1.2em; }
+.puzzle-option { font-size: 1.1em; }

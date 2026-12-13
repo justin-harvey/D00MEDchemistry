@@ -1,13 +1,17 @@
 {
-  "name": "DOOM Chemistry Escape Room",
-  "short_name": "Chemistry Escape",
-  "description": "Interactive 3D chemistry learning game with DOOM-style graphics and educational puzzles",
+  "name": "Science Quest: Lab Escape",
+  "short_name": "Science Quest",
+  "description": "A 3D science lab adventure for second graders with fun, easy science questions.",
   "start_url": "/",
   "display": "fullscreen",
   "orientation": "landscape-primary",
   "theme_color": "#00ff00",
   "background_color": "#000000",
-  "categories": ["education", "games", "entertainment"],
+  "categories": [
+    "education",
+    "games",
+    "entertainment"
+  ],
   "lang": "en-US",
   "scope": "/",
   "icons": [
@@ -38,7 +42,7 @@
     {
       "name": "Start Game",
       "short_name": "Play",
-      "description": "Start the chemistry escape room challenge",
+      "description": "Start the science lab adventure",
       "url": "/",
       "icons": [
         {

@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="DOOM Chem">
-    <title>DOOM Chemistry Escape Room</title>
-    <meta name="description" content="Explore a 3D DOOM-style chemistry laboratory, unlock security doors, and solve interactive chemistry puzzles to escape.">
+    <meta name="apple-mobile-web-app-title" content="Science Quest">
+    <title>Science Quest: Lab Escape</title>
+    <meta name="description" content="A 3D science lab adventure for second graders. Answer fun science questions, open doors, and escape the lab!">
     <meta name="theme-color" content="#00ff88">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
     <link rel="stylesheet" href="chemistry-components.css">
@@ -688,26 +688,26 @@
         <canvas id="gameCanvas"></canvas>
 
         <div id="startScreen">
-            <h1>DOOM</h1>
-            <h2><i data-icon="beaker"></i> CHEMISTRY ESCAPE ROOM <i data-icon="beaker"></i></h2>
+            <h1>SCIENCE QUEST</h1>
+            <h2><i data-icon="beaker"></i> LAB ESCAPE <i data-icon="beaker"></i></h2>
             <p class="start-desc">
-                You are locked inside a 6-sector chemistry research facility. Explore the 3D lab,
-                solve all 6 interactive chemistry stations to unlock blast doors, grab health packs
-                and the master keycard, and escape!
+                Oh no, you are locked in the science lab! Walk around, answer the science
+                questions to open the doors, find the magic key, and zap the silly germs.
+                Can you escape?
             </p>
             <div class="mode-selector" role="group" aria-label="Game Mode">
-                <button type="button" class="mode-btn selected" data-mode="hangar"><i data-icon="columns"></i> Grand Hangar (IB Atomic Structure — 6 Qs)</button>
-                <button type="button" class="mode-btn" data-mode="full"><i data-icon="flame"></i> Full Facility (2 Floors — 12 Qs)</button>
-                <button type="button" class="mode-btn" data-mode="classic"><i data-icon="flask"></i> Classic Compact Lab (6 Qs)</button>
+                <button type="button" class="mode-btn selected" data-mode="hangar"><i data-icon="columns"></i> Big Lab (6 Questions)</button>
+                <button type="button" class="mode-btn" data-mode="full"><i data-icon="flame"></i> Super Lab (2 Floors — 12 Questions)</button>
+                <button type="button" class="mode-btn" data-mode="classic"><i data-icon="flask"></i> Small Lab (6 Questions)</button>
             </div>
-            <button id="startButton" class="primary-btn"><i data-icon="flask"></i> START EXPERIMENT</button>
+            <button id="startButton" class="primary-btn"><i data-icon="flask"></i> START</button>
             <div class="start-controls">
-                <div><b>W / A / S / D</b> — Move &amp; Strafe</div>
+                <div><b>W / A / S / D</b> — Walk</div>
                 <div><b>Mouse / Arrows</b> — Look Around</div>
-                <div><b>Space / ZAP</b> — Neutralize Rogue Molecules</div>
-                <div><b>E / SOLVE</b> — Use Station / Door</div>
+                <div><b>Space / ZAP</b> — Zap Silly Germs</div>
+                <div><b>E / SOLVE</b> — Answer a Question / Open a Door</div>
                 <div><b>iPad / Touch</b> — Left Stick + Drag to Look</div>
-                <div><b>1 – 4 / Tap</b> — Answer Chemistry Quiz</div>
+                <div><b>1 – 4 / Tap</b> — Pick an Answer</div>
             </div>
         </div>
 
@@ -728,18 +728,18 @@
 
             <div id="gameInstructions">
                 <strong>CONTROLS</strong><br>
-                <b>W / A / S / D</b> — Move &amp; Strafe (<b>Shift</b> to Sprint)<br>
+                <b>W / A / S / D</b> — Walk (<b>Shift</b> to Run)<br>
                 <b>Click View</b> — Mouse Look (or use <b>← / →</b> Arrow Keys)<br>
-                <b>Space</b> — Fire Base-Neutralizer at Rogue Molecules<br>
-                <b>E</b> — Interact with Stations &amp; Locked Doors<br>
-                <b>1–4 / Enter</b> — Answer Chemistry Quizzes<br>
+                <b>Space</b> — Zap Silly Germs<br>
+                <b>E</b> — Answer Questions &amp; Open Doors<br>
+                <b>1–4 / Enter</b> — Pick an Answer<br>
                 <b>M</b> — Toggle Sound &nbsp;|&nbsp; <b>H / ESC</b> — Hide Controls
             </div>
 
             <div id="hud">
                 <div class="hud-section hud-health">
                     <div style="display:flex; justify-content:space-between;">
-                        <span class="hud-label">Health</span>
+                        <span class="hud-label">Energy</span>
                         <span id="healthValue" class="hud-label" style="color:#00ff88; font-weight:bold;">100%</span>
                     </div>
                     <div id="healthBar"><div id="healthFill"></div></div>
@@ -753,7 +753,7 @@
                         <span id="floorDisplay" class="hud-value" style="color:#a78bfa;">1/1</span>
                     </div>
                     <div class="hud-section">
-                        <span class="hud-label">Puzzles</span>
+                        <span class="hud-label">Questions</span>
                         <span class="hud-value"><span id="puzzlesSolved">0</span>/<span id="puzzlesTotal">6</span></span>
                     </div>
                     <div class="hud-section">
@@ -778,10 +778,10 @@
         </div>
 
         <div id="puzzleModal">
-            <h2 id="puzzleTitle"><i data-icon="beaker"></i> Chemistry Challenge</h2>
+            <h2 id="puzzleTitle"><i data-icon="beaker"></i> Science Question</h2>
             <div id="puzzleContent"></div>
             <div class="modal-actions">
-                <button id="submitAnswer"><i data-icon="microscope"></i> Submit Answer</button>
+                <button id="submitAnswer"><i data-icon="check"></i> Check My Answer</button>
                 <button id="closePuzzle">Close (ESC)</button>
             </div>
         </div>

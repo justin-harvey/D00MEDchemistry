@@ -122,170 +122,155 @@ class DoomChemistryGame {
 
         // Delightful chemistry puns
         this.chemistryPuns = [
-            "{{flask}} I've got my ion you!",
-            "{{beaker}} Are you made of Copper and Tellurium? Because you're CuTe!",
-            "{{microscope}} I'm reading a book about Helium. I can't put it down!",
-            "{{dna}} Never trust atoms, they make up everything!",
-            "{{bolt}} I have a joke about chemistry, but I don't think it will get a reaction!",
-            "{{sparkle}} What do you call a tooth in a glass of water? A one molar solution!",
-            "{{rocket}} H₂O is water, but what is H₂O₄? Drinking!",
-            "{{star}} What's a chemist's favorite type of tree? A chemis-tree!"
+            "{{flask}} Why did the scientist wear glasses? To see the science up close!",
+            "{{sparkle}} What do clouds wear? Thunder-wear!",
+            "{{star}} Why did the sun go to school? To get brighter!",
+            "{{rocket}} How do you throw a party in space? You planet!",
+            "{{bolt}} What did the magnet say to the fridge? I find you very attractive!",
+            "{{dna}} Why are frogs so happy? They eat whatever bugs them!",
+            "{{beaker}} What is a tree's favorite drink? Root beer!",
+            "{{microscope}} Why did the bee get married? It found its honey!"
         ];
         this.currentPunIndex = 0;
         this.lastPunTime = 0;
 
-        // Floor 1: High School IB Chemistry — Atomic Structure (Protons, Neutrons, Electrons)
+        // Floor 1: Second-grade science (matter, plants, animals, senses)
         this.chemistryPuzzles = [
             {
                 id: 1,
-                type: 'protons',
-                title: '{{flask}} Atomic Number & Protons',
-                question: 'An atom of Carbon has an atomic number (Z) of 6. How many protons are in its nucleus?',
-                options: ['3 protons', '6 protons', '12 protons', '18 protons'],
-                correct: 1,
-                explanation: 'The atomic number (Z) equals the number of protons in the nucleus — every Carbon atom has 6 protons.',
+                type: 'kids',
+                title: '{{beaker}} Solid, Liquid or Gas?',
+                question: 'Ice is frozen water. What kind of matter is ice?',
+                options: ['A solid', 'A liquid', 'A gas', 'A rainbow'],
+                correct: 0,
+                explanation: 'Ice is a solid. It keeps its own shape until it warms up and melts.',
                 reward: 100,
-                funFact: 'Changing the number of protons changes the element itself!'
+                funFact: 'When ice melts it turns into liquid water!'
             },
             {
                 id: 2,
-                type: 'neutrons',
-                title: '{{atom}} Finding Neutrons',
-                question: 'An atom of Sodium-23 (²³₁₁Na) has atomic number 11 and mass number 23. How many neutrons does it have?',
-                options: ['11 neutrons', '12 neutrons', '23 neutrons', '34 neutrons'],
+                type: 'kids',
+                title: '{{flame}} Heat It Up!',
+                question: 'What happens to a chocolate bar if you leave it in the hot sun?',
+                options: ['It gets colder', 'It melts', 'It turns into ice', 'It grows bigger'],
                 correct: 1,
-                explanation: 'Neutrons = Mass number (A) − Atomic number (Z) = 23 − 11 = 12 neutrons.',
-                reward: 150,
-                funFact: 'Protons and neutrons together are called nucleons and make up nearly all of an atom’s mass.'
+                explanation: 'Heat makes solid chocolate melt into a gooey liquid.',
+                reward: 100,
+                funFact: 'Heating and cooling can change solids into liquids and back again.'
             },
             {
                 id: 3,
-                type: 'electrons',
-                title: '{{bolt}} Neutral Atoms & Electrons',
-                question: 'A neutral Oxygen atom has 8 protons. How many electrons orbit its nucleus?',
-                options: ['4 electrons', '6 electrons', '8 electrons', '16 electrons'],
-                correct: 2,
-                explanation: 'In a neutral atom, the number of negatively charged electrons equals the number of positively charged protons (8).',
-                reward: 120,
-                funFact: 'An electron has ~1/1836 the mass of a proton, yet controls all chemical bonding!'
+                type: 'kids',
+                title: '{{sparkle}} What Plants Need',
+                question: 'What do plants need to grow?',
+                options: ['Candy and soda', 'Water and sunlight', 'Only darkness', 'Toys'],
+                correct: 1,
+                explanation: 'Plants need water and sunlight (and air and soil) to grow big and strong.',
+                reward: 100,
+                funFact: 'Plants make their own food using sunlight!'
             },
             {
                 id: 4,
-                type: 'ions',
-                title: '{{battery}} Ions & Electron Count',
-                question: 'A Magnesium ion (Mg²⁺) has atomic number 12 and a +2 charge. How many electrons does it have?',
-                options: ['10 electrons', '12 electrons', '14 electrons', '24 electrons'],
-                correct: 0,
-                explanation: 'A +2 charge means the neutral Mg atom (12 electrons) lost 2 electrons: 12 − 2 = 10 electrons.',
-                reward: 180,
-                funFact: 'Positive ions (cations) form by losing electrons; negative ions (anions) form by gaining electrons.'
+                type: 'kids',
+                title: '{{dna}} Animal Homes',
+                question: 'Which animal lives in the ocean?',
+                options: ['A camel', 'A squirrel', 'A dolphin', 'A cow'],
+                correct: 2,
+                explanation: 'Dolphins live in the ocean. The ocean is their habitat.',
+                reward: 100,
+                funFact: 'A habitat is the place where an animal or plant lives.'
             },
             {
                 id: 5,
-                type: 'isotopes',
-                title: '{{dna}} Isotopes Explained',
-                question: 'Carbon-12 and Carbon-14 are isotopes of Carbon. What is DIFFERENT between them?',
-                options: ['Number of protons', 'Number of neutrons', 'Atomic number (Z)', 'Element symbol'],
+                type: 'kids',
+                title: '{{star}} Seed Helpers',
+                question: 'How can a bee help a flower?',
+                options: ['It paints the flower', 'It carries pollen to other flowers', 'It waters the flower', 'It eats the roots'],
                 correct: 1,
-                explanation: 'Isotopes of the same element have the same number of protons (6), but different numbers of neutrons (6 vs. 8).',
-                reward: 200,
-                funFact: 'Carbon-14 is used in radiocarbon dating to determine the age of ancient fossils!'
+                explanation: 'Bees carry pollen from flower to flower. That helps plants make seeds.',
+                reward: 120,
+                funFact: 'Wind and animals also help carry seeds to new places!'
             },
             {
                 id: 6,
-                type: 'subatomic',
-                title: '{{microscope}} Subatomic Particles',
-                question: 'Which subatomic particle has NO electric charge (0) and is located inside the nucleus?',
-                options: ['Proton', 'Electron', 'Neutron', 'Positron'],
-                correct: 2,
-                explanation: 'Neutrons are electrically neutral (charge = 0) and sit in the nucleus alongside positively charged protons (+1).',
-                reward: 160,
-                funFact: 'James Chadwick discovered the neutron in 1932 and won the Nobel Prize in Physics!'
+                type: 'kids',
+                title: '{{microscope}} Five Senses',
+                question: 'Which body part do you use to smell?',
+                options: ['Your nose', 'Your elbow', 'Your knee', 'Your hair'],
+                correct: 0,
+                explanation: 'You smell with your nose. Smell is one of your five senses.',
+                reward: 100,
+                funFact: 'Your five senses are sight, hearing, smell, taste and touch.'
             }
         ];
 
-        // Floor 2: Advanced Chemistry Puzzles
+        // Floor 2: Second-grade science (magnets, weather, land, life cycles, sky)
         this.advancedPuzzles = [
             {
                 id: 7,
-                type: 'orbital-configuration',
-                title: '{{atom}} Electron Configuration',
-                question: 'What is the ground-state electron configuration of Iron (Fe, atomic number 26)?',
-                options: ['[Ar] 3d⁶ 4s²', '[Ar] 3d⁸', '[Ne] 3s² 3p⁶ 3d⁸', '[Kr] 3d⁶ 4s²'],
-                correct: 0,
-                explanation: 'Iron has 26 electrons: Argon (18) + 4s² (2) + 3d⁶ (6) = [Ar] 3d⁶ 4s².',
-                reward: 220,
-                funFact: 'Unpaired 3d electrons are what make iron strongly magnetic!'
+                type: 'kids',
+                title: '{{bolt}} Magnet Magic',
+                question: 'What will a magnet stick to?',
+                options: ['A wooden block', 'A paper cup', 'A metal paper clip', 'A plastic spoon'],
+                correct: 2,
+                explanation: 'Magnets pull on some metals, like iron paper clips.',
+                reward: 120,
+                funFact: 'Magnets can push or pull without even touching!'
             },
             {
                 id: 8,
-                type: 'thermodynamics',
-                title: '{{flame}} Thermodynamics Challenge',
-                question: 'For an endothermic reaction, which statement is correct?',
-                options: [
-                    'ΔH < 0, energy is released',
-                    'ΔH > 0, energy is absorbed',
-                    'ΔH = 0, no energy change',
-                    'ΔH < 0, energy is absorbed'
-                ],
+                type: 'kids',
+                title: '{{portal}} Weather Watch',
+                question: 'What falls from the clouds when it is very cold outside?',
+                options: ['Sand', 'Snow', 'Leaves', 'Rocks'],
                 correct: 1,
-                explanation: 'Endothermic reactions absorb heat from their surroundings, so ΔH > 0.',
-                reward: 180,
-                funFact: 'Instant cold packs use an endothermic reaction (ammonium nitrate dissolving in water)!'
+                explanation: 'When it is very cold, water in the clouds freezes and falls as snow.',
+                reward: 120,
+                funFact: 'No two snowflakes look exactly the same!'
             },
             {
                 id: 9,
-                type: 'organic-chemistry',
-                title: '{{dna}} Organic Functional Groups',
-                question: 'Which functional group defines carboxylic acids (like acetic acid in vinegar)?',
-                options: ['-OH (hydroxyl)', '-COOH (carboxyl)', '-CHO (aldehyde)', '-CO- (ketone)'],
+                type: 'kids',
+                title: '{{columns}} Shape of the Land',
+                question: 'What is a very tall, rocky piece of land called?',
+                options: ['A pond', 'A mountain', 'A puddle', 'A beach'],
                 correct: 1,
-                explanation: 'Carboxylic acids always contain the -COOH (carboxyl) functional group.',
-                reward: 160,
-                funFact: 'Citric acid, formic acid, and acetic acid are all carboxylic acids!'
+                explanation: 'A mountain is a very tall piece of land. Some are covered in snow!',
+                reward: 120,
+                funFact: 'Wind and water can slowly wear rocks down over a very long time.'
             },
             {
                 id: 10,
-                type: 'kinetics',
-                title: '{{timer}} Reaction Kinetics',
-                question: 'If doubling [A] makes the reaction rate 4× faster, what is the reaction order with respect to A?',
-                options: ['0 (zero order)', '1 (first order)', '2 (second order)', '3 (third order)'],
+                type: 'kids',
+                title: '{{atom}} Life Cycle',
+                question: 'What does a caterpillar turn into?',
+                options: ['A frog', 'A bird', 'A butterfly', 'A fish'],
                 correct: 2,
-                explanation: 'Since Rate = k[A]ⁿ and 2ⁿ = 4, n = 2 (second order).',
-                reward: 240,
-                funFact: 'Catalysts speed up reactions by lowering the activation energy barrier!'
+                explanation: 'A caterpillar makes a chrysalis and comes out as a butterfly!',
+                reward: 140,
+                funFact: 'This big change is called metamorphosis.'
             },
             {
                 id: 11,
-                type: 'equilibrium',
-                title: '{{scale}} Le Chatelier’s Principle',
-                question: 'For N₂(g) + 3H₂(g) ⇌ 2NH₃(g), if pressure increases, equilibrium shifts:',
-                options: [
-                    'Left (toward reactants)',
-                    'Right (toward products)',
-                    'No change at all',
-                    'Reaction stops'
-                ],
+                type: 'kids',
+                title: '{{scale}} Sorting Stuff',
+                question: 'Which of these is soft?',
+                options: ['A rock', 'A cotton ball', 'A brick', 'A spoon'],
                 correct: 1,
-                explanation: 'Higher pressure favors fewer gas moles: 4 moles (left) → 2 moles (right).',
-                reward: 200,
-                funFact: 'The Haber-Bosch process uses high pressure to produce ammonia for world agriculture!'
+                explanation: 'A cotton ball is soft. Soft and hard are properties of matter.',
+                reward: 120,
+                funFact: 'Scientists sort things by color, shape, size and how they feel.'
             },
             {
                 id: 12,
-                type: 'electrochemistry',
-                title: '{{battery}} Electrochemistry',
-                question: 'In a galvanic (voltaic) cell, electrons flow through the external wire from:',
-                options: [
-                    'Cathode to anode',
-                    'Anode to cathode',
-                    'Salt bridge to anode',
-                    'Electrolyte to cathode'
-                ],
+                type: 'kids',
+                title: '{{rocket}} Our Sky',
+                question: 'What gives Earth light and heat during the day?',
+                options: ['The Moon', 'The Sun', 'A lamp', 'The clouds'],
                 correct: 1,
-                explanation: 'Oxidation happens at the anode (releasing electrons), which flow to the cathode.',
-                reward: 190,
-                funFact: 'Mnemonic: "An Ox" (Anode = Oxidation) and "Red Cat" (Reduction = Cathode)!'
+                explanation: 'The Sun is a star. It gives us light and keeps Earth warm.',
+                reward: 140,
+                funFact: 'The Sun is so big that about a million Earths could fit inside it!'
             }
         ];
 
@@ -340,8 +325,8 @@ class DoomChemistryGame {
             periodicTableSolved: () => this.createPeriodicTableTexture(true),
             healthPack: () => this.createHealthPackTexture(),
             keyCard: () => this.createKeyCardTexture(),
-            acidSlime: () => this.createRogueMoleculeTexture('#39ff14', '#00b894', 'H⁺'),
-            radicalOrb: () => this.createRogueMoleculeTexture('#ff4dff', '#a855f7', 'OH•'),
+            acidSlime: () => this.createRogueMoleculeTexture('#39ff14', '#00b894', 'Boo'),
+            radicalOrb: () => this.createRogueMoleculeTexture('#ff4dff', '#a855f7', 'Pop'),
             teleporter: () => this.createTeleporterTexture()
         };
 
@@ -1032,13 +1017,13 @@ class DoomChemistryGame {
         const baseId = floor === 1 ? 0 : 6;
 
         this.doors = [
-            { mapX: 19, mapY: 10, locked: true, puzzleId: baseId + 1, openProgress: 0, label: 'East Refinery Blast Door' },
-            { mapX: 19, mapY: 18, locked: true, puzzleId: baseId + 4, openProgress: 0, label: 'Quantum Vault Blast Door' }
+            { mapX: 19, mapY: 10, locked: true, puzzleId: baseId + 1, openProgress: 0, label: 'East Door' },
+            { mapX: 19, mapY: 18, locked: true, puzzleId: baseId + 4, openProgress: 0, label: 'Treasure Room Door' }
         ];
 
         const names = floor === 1
-            ? ['Proton Counter Terminal', 'Neutron Mass Spectrometer (Mezzanine)', 'Electron Cloud Microscope', 'Ion Charge Console (Refinery)', 'Isotope Analyzer (Skybridge)', 'Nucleus Vault Chamber']
-            : ['Orbital Spectrometer', 'Calorimetry Bay (Mezzanine)', 'Cryo Organic Synth Desk', 'Refinery Kinetics Monitor', 'Skybridge Equilibrium Reactor', 'Quantum Voltaic Cell'];
+            ? ['Ice Cube Computer', 'Melting Machine (Upstairs)', 'Plant Microscope', 'Animal Home Screen (Back Room)', 'Busy Bee Board (Bridge)', 'Super Senses Station']
+            : ['Magnet Desk', 'Weather Station (Upstairs)', 'Mountain Map', 'Butterfly Viewer (Back Room)', 'Sorting Table (Bridge)', 'Sun and Sky Screen'];
 
         this.puzzleStations = [
             { mapX: 4, mapY: 10, puzzleId: baseId + 1, solved: false, type: 'computer', name: names[0] },
@@ -1068,8 +1053,8 @@ class DoomChemistryGame {
                 speed: 62,
                 alive: true,
                 texKey: 'acidSlime',
-                name: 'HCl Acid Vapor',
-                reaction: 'HCl + NaOH → NaCl + H₂O (Neutralized!)'
+                name: 'Sneezy Germ',
+                reaction: 'Germ zapped! Squeaky clean!'
             },
             {
                 x: 21.5 * this.TILE_SIZE,
@@ -1079,8 +1064,8 @@ class DoomChemistryGame {
                 speed: 66,
                 alive: true,
                 texKey: 'radicalOrb',
-                name: 'Hydroxyl Radical (OH•)',
-                reaction: 'Free Radical stabilized with Antioxidant!'
+                name: 'Bouncy Bubble',
+                reaction: 'Pop! Bubble zapped!'
             },
             {
                 x: 14.5 * this.TILE_SIZE,
@@ -1090,8 +1075,8 @@ class DoomChemistryGame {
                 speed: 65,
                 alive: true,
                 texKey: 'acidSlime',
-                name: 'Sulfuric Mist (H₂SO₄)',
-                reaction: 'H₂SO₄ + 2NaOH → Na₂SO₄ + 2H₂O (Neutralized!)'
+                name: 'Goofy Goo',
+                reaction: 'Goo zapped! All tidy!'
             }
         ];
     }
@@ -1161,8 +1146,8 @@ class DoomChemistryGame {
         ];
 
         const names = floor === 1
-            ? ['Periodic Table Terminal', 'Equation Synthesizer', 'Molecular Microscope', 'Stoichiometry Console', 'pH Analyzer', 'Gas Law Chamber']
-            : ['Orbital Spectrometer', 'Calorimetry Bay', 'Organic Synth Desk', 'Kinetics Monitor', 'Equilibrium Reactor', 'Voltaic Cell Bench'];
+            ? ['Ice Cube Computer', 'Melting Machine', 'Plant Microscope', 'Animal Home Screen', 'Busy Bee Board', 'Super Senses Station']
+            : ['Magnet Desk', 'Weather Station', 'Mountain Map', 'Butterfly Viewer', 'Sorting Table', 'Sun and Sky Screen'];
 
         this.puzzleStations = [
             { mapX: 2, mapY: 2, puzzleId: baseId + 1, solved: false, type: 'computer', name: names[0] },
@@ -1194,8 +1179,8 @@ class DoomChemistryGame {
                 speed: 55,
                 alive: true,
                 texKey: 'acidSlime',
-                name: 'HCl Acid Vapor',
-                reaction: 'HCl + NaOH → NaCl + H₂O (Neutralized!)'
+                name: 'Sneezy Germ',
+                reaction: 'Germ zapped! Squeaky clean!'
             },
             {
                 x: 6.8 * this.TILE_SIZE,
@@ -1205,8 +1190,8 @@ class DoomChemistryGame {
                 speed: 60,
                 alive: true,
                 texKey: 'radicalOrb',
-                name: 'Hydroxyl Radical (OH•)',
-                reaction: 'Free Radical stabilized with Antioxidant!'
+                name: 'Bouncy Bubble',
+                reaction: 'Pop! Bubble zapped!'
             },
             {
                 x: 9.5 * this.TILE_SIZE,
@@ -1216,8 +1201,8 @@ class DoomChemistryGame {
                 speed: 62,
                 alive: true,
                 texKey: 'acidSlime',
-                name: 'Sulfuric Mist (H₂SO₄)',
-                reaction: 'H₂SO₄ + 2NaOH → Na₂SO₄ + 2H₂O (Neutralized!)'
+                name: 'Goofy Goo',
+                reaction: 'Goo zapped! All tidy!'
             }
         ];
     }
@@ -1588,7 +1573,7 @@ class DoomChemistryGame {
         setTimeout(() => this.playSound(659, 140, 'triangle'), 100);
         setTimeout(() => this.playSound(784, 220, 'triangle'), 200);
 
-        this.showTemporaryMessage('{{flask}} Solve the chemistry stations & zap rogue molecules (Space / ZAP)!', '#00ff88');
+        this.showTemporaryMessage('{{flask}} Answer the science questions & zap the silly germs (Space / ZAP)!', '#00ff88');
         setTimeout(() => this.showChemistryPun(), 2800);
     }
 
@@ -1785,11 +1770,11 @@ class DoomChemistryGame {
             if (dist < 28 && this.hitCooldown <= 0) {
                 this.hitCooldown = 1.6;
                 if (!this.godMode) {
-                    this.player.health = Math.max(0, this.player.health - 10);
-                    this.damageFlash = 0.75;
+                    this.player.health = Math.max(0, this.player.health - 5);
+                    this.damageFlash = 0.4;
                     this.setFaceMood('ouch', 1.2);
                     this.playSound(160, 180, 'sawtooth', 0.08);
-                    this.showTemporaryMessage(`{{biohazard}} ${enemy.name} splash! (-10 HP) — Use Space / ZAP to neutralize!`, '#ff6b6b');
+                    this.showTemporaryMessage(`{{bolt}} Oops! A ${enemy.name} bumped you! Press Space / ZAP to zap it!`, '#ffb347');
                     if (this.player.health <= 0 && !this.gameOver) {
                         this.gameOver = true;
                         this.showGameOverScreen();
@@ -1811,7 +1796,7 @@ class DoomChemistryGame {
             this.generateLevel(this.currentFloor + 1);
             this.triggerScreenMelt('#1c1033');
             this.setFaceMood('grin', 2.0);
-            this.showTemporaryMessage('{{portal}} Teleported to Floor 2: Advanced Chemistry Lab!', '#c084fc');
+            this.showTemporaryMessage('{{portal}} Welcome to Floor 2: The Nature Lab!', '#c084fc');
         }
     }
 
@@ -1959,10 +1944,10 @@ class DoomChemistryGame {
                 if (item.type === 'health') {
                     if (this.player.health < this.player.maxHealth) {
                         this.player.health = Math.min(this.player.maxHealth, this.player.health + item.value);
-                        this.showTemporaryMessage(`{{heart}} +${item.value} Health Restored!`, '#00ff88');
+                        this.showTemporaryMessage(`{{heart}} +${item.value} Energy!`, '#00ff88');
                     } else {
                         this.score += 50;
-                        this.showTemporaryMessage('{{heart}} Full Health! +50 Bonus Points!', '#00ff88');
+                        this.showTemporaryMessage('{{heart}} Full Energy! +50 Bonus Points!', '#00ff88');
                     }
                     this.healFlash = 0.6;
                     this.playSound(520, 180, 'sine');
@@ -1973,7 +1958,7 @@ class DoomChemistryGame {
                     this.healFlash = 0.4;
                     this.playSound(880, 150, 'triangle');
                     setTimeout(() => this.playSound(1174, 220, 'triangle'), 100);
-                    this.showTemporaryMessage('{{key}} Master Lab Keycard Acquired! Press E at any locked door to override it (+100 pts)', '#ffd700');
+                    this.showTemporaryMessage('{{key}} You found a Magic Key! Use it to open any locked door (+100 pts)', '#ffd700');
                 }
                 this.items.splice(i, 1);
             }
@@ -2054,10 +2039,10 @@ class DoomChemistryGame {
                 door.locked = false;
                 this.playSound(784, 150, 'triangle');
                 setTimeout(() => this.playSound(1047, 250, 'triangle'), 120);
-                this.showTemporaryMessage(`{{unlock}} Keycard Override! ${door.label} unlocked!`, '#00ff88');
+                this.showTemporaryMessage(`{{unlock}} Magic Key! ${door.label} is open!`, '#00ff88');
             } else {
                 this.playSound(180, 150, 'sawtooth', 0.06);
-                this.showTemporaryMessage(`{{lock}} ${door.label} is locked! Solve Chemistry Station #${door.puzzleId} (or use a Keycard).`, '#ff6b6b');
+                this.showTemporaryMessage(`{{lock}} ${door.label} is locked! Answer Question #${door.puzzleId} to open it (or use a Magic Key).`, '#ff6b6b');
             }
         }
     }
@@ -2082,6 +2067,9 @@ class DoomChemistryGame {
         LabIcons.set(document.getElementById('puzzleTitle'), puzzle.title);
 
         let content = `<div class="puzzle-question">${puzzle.question}</div>`;
+        if ('speechSynthesis' in window) {
+            content += `<button type="button" id="readAloudBtn" class="read-aloud-btn">${LabIcons.svg('soundOn')} Read it to me</button>`;
+        }
         content += '<div class="number-key-hint">Press keys 1–4 or click an option to answer</div>';
         content += '<div class="puzzle-options">';
         puzzle.options.forEach((option, index) => {
@@ -2099,6 +2087,11 @@ class DoomChemistryGame {
 
         document.getElementById('puzzleContent').innerHTML = content;
 
+        const readBtn = document.getElementById('readAloudBtn');
+        if (readBtn) {
+            readBtn.addEventListener('click', () => this.readPuzzleAloud(puzzle));
+        }
+
         const submitBtn = document.getElementById('submitAnswer');
         if (submitBtn) submitBtn.disabled = false;
 
@@ -2112,7 +2105,19 @@ class DoomChemistryGame {
         puzzleModal.focus();
     }
 
+    // Kids edition: read the question and answer choices out loud.
+    readPuzzleAloud(puzzle) {
+        if (!('speechSynthesis' in window)) return;
+        window.speechSynthesis.cancel();
+        const choices = puzzle.options.map((opt, i) => `Number ${i + 1}: ${opt}.`).join(' ');
+        const utterance = new SpeechSynthesisUtterance(`${puzzle.question} ${choices}`);
+        utterance.rate = 0.85;
+        window.speechSynthesis.speak(utterance);
+    }
+
     selectPuzzleOption(index) {
+        const pick = document.querySelector(`.puzzle-option[data-index="${index}"]`);
+        if (pick && pick.classList.contains('ruled-out')) return;
         document.querySelectorAll('.puzzle-option').forEach(opt => opt.classList.remove('selected'));
         const target = document.querySelector(`.puzzle-option[data-index="${index}"]`);
         if (target) {
@@ -2126,7 +2131,7 @@ class DoomChemistryGame {
 
         const selectedOption = document.querySelector('.puzzle-option.selected');
         if (!selectedOption) {
-            this.showTemporaryMessage('Select an option (1–4) first!', '#ffd700');
+            this.showTemporaryMessage('Pick an answer first (1–4)!', '#ffd700');
             return;
         }
 
@@ -2151,33 +2156,26 @@ class DoomChemistryGame {
             if (feedbackEl) {
                 feedbackEl.style.display = 'block';
                 feedbackEl.className = 'puzzle-feedback feedback-correct';
-                feedbackEl.innerHTML = `${LabIcons.svg('check')} <strong>Correct!</strong> +${puzzle.reward} pts — ${puzzle.explanation}`;
+                feedbackEl.innerHTML = `${LabIcons.svg('check')} <strong>Great job!</strong> +${puzzle.reward} pts — ${puzzle.explanation}`;
             }
             this.solvePuzzle(puzzle);
             setTimeout(() => this.closePuzzle(), 1800);
         } else {
-            if (!this.godMode) {
-                this.player.health = Math.max(0, this.player.health - 15);
-            }
-            this.damageFlash = 0.85;
-            this.setFaceMood('ouch', 2.0);
-            this.playSound(190, 220, 'sawtooth', 0.08);
-            setTimeout(() => this.playSound(140, 260, 'sawtooth', 0.08), 140);
+            // Kids edition: a wrong answer costs nothing. Cross it out and try again.
+            this.playSound(330, 160, 'triangle', 0.06);
 
             if (feedbackEl) {
                 feedbackEl.style.display = 'block';
                 feedbackEl.className = 'puzzle-feedback feedback-incorrect';
-                const dmgNote = this.godMode ? 'Shielded (0 HP)' : '-15 HP';
-                feedbackEl.innerHTML = `${LabIcons.svg('cross')} <strong>Lab Hazard! (${dmgNote})</strong> ${puzzle.explanation}`;
+                feedbackEl.innerHTML = `${LabIcons.svg('help')} <strong>Good try!</strong> That one is not right. Pick another answer!`;
             }
 
-            setTimeout(() => {
-                this.closePuzzle();
-                if (this.player.health <= 0 && !this.gameOver) {
-                    this.gameOver = true;
-                    this.showGameOverScreen();
-                }
-            }, 2200);
+            document.querySelectorAll('.puzzle-option').forEach((opt, idx) => {
+                opt.classList.remove('selected', 'correct');
+                if (idx === selectedIndex) opt.classList.add('incorrect', 'ruled-out');
+            });
+            this.isSubmittingAnswer = false;
+            if (submitBtn) submitBtn.disabled = false;
         }
     }
 
@@ -2211,6 +2209,7 @@ class DoomChemistryGame {
     }
 
     closePuzzle() {
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
         const puzzleModal = document.getElementById('puzzleModal');
         if (puzzleModal) puzzleModal.style.display = 'none';
         this.currentPuzzle = null;
@@ -2673,14 +2672,14 @@ class DoomChemistryGame {
             const actionPrefix = this.isTouchDevice ? 'Tap SOLVE' : '[E] Use';
             if (this.hoveredTarget.kind === 'station') {
                 promptText = `${actionPrefix} ${this.hoveredTarget.obj.name}`;
-                subText = `Chemistry Station #${this.hoveredTarget.obj.puzzleId}`;
+                subText = `Science Question #${this.hoveredTarget.obj.puzzleId}`;
             } else if (this.hoveredTarget.kind === 'door') {
                 const door = this.hoveredTarget.obj;
                 promptText = this.player.keys > 0
                     ? `${this.isTouchDevice ? 'Tap UNLOCK' : '[E] Unlock'} ${door.label} (Keycard)`
-                    : `${door.label} — Solve Station #${door.puzzleId}`;
+                    : `${door.label} — Answer Question #${door.puzzleId}`;
                 showLock = this.player.keys <= 0;
-                subText = this.player.keys > 0 ? 'Master Keycard Ready' : 'Locked Security Door';
+                subText = this.player.keys > 0 ? 'Magic Key Ready' : 'Locked Door';
             }
 
             const boxW = Math.max(280, promptText.length * 9.5 + 36 + (showLock ? 22 : 0));
@@ -2795,7 +2794,7 @@ class DoomChemistryGame {
         this.ctx.fillStyle = '#07151a';
         this.ctx.font = 'bold 11px Courier New, monospace';
         this.ctx.textAlign = 'center';
-        this.ctx.fillText('NaOH', 0, -64);
+        this.ctx.fillText('ZAP', 0, -64);
 
         // Side fins
         this.ctx.fillStyle = '#1e293b';
@@ -3149,12 +3148,12 @@ class DoomChemistryGame {
         overlay.className = 'end-overlay win-overlay';
         overlay.innerHTML = `
             <h1>${LabIcons.svg('sparkle')} EXPERIMENT COMPLETE! ${LabIcons.svg('sparkle')}</h1>
-            <h2>${LabIcons.svg('flask')} You escaped the Chemistry Laboratory!</h2>
+            <h2>${LabIcons.svg('flask')} You escaped the Science Lab! Super scientist!</h2>
             <div class="end-stats">
                 <p>${LabIcons.svg('trophy')} Final Score: <span style="color:#ffd700">${this.score}</span> pts</p>
                 <p>${LabIcons.svg('timer')} Time: <span style="color:#4ecdc4">${timeStr}</span></p>
-                <p>${LabIcons.svg('dna')} Puzzles Solved: <span style="color:#00ff88">${this.puzzlesSolved}/${this.totalPuzzles}</span></p>
-                <p>${LabIcons.svg('heart')} Health Remaining: <span style="color:#00ff88">${this.player.health}%</span></p>
+                <p>${LabIcons.svg('dna')} Questions Answered: <span style="color:#00ff88">${this.puzzlesSolved}/${this.totalPuzzles}</span></p>
+                <p>${LabIcons.svg('heart')} Energy Left: <span style="color:#00ff88">${this.player.health}%</span></p>
                 <p class="end-grade">${gradeIcon} Grade: <span>${grade}</span> ${gradeIcon}</p>
             </div>
             <button id="restartGame" class="primary-btn">${LabIcons.svg('flask')} Play Again</button>
@@ -3171,13 +3170,13 @@ class DoomChemistryGame {
         const overlay = document.createElement('div');
         overlay.className = 'end-overlay gameover-overlay';
         overlay.innerHTML = `
-            <h1>${LabIcons.svg('biohazard')} CONTAINMENT BREACH ${LabIcons.svg('biohazard')}</h1>
-            <h2>Too many hazardous lab reactions!</h2>
+            <h1>${LabIcons.svg('heart')} OUT OF ENERGY ${LabIcons.svg('heart')}</h1>
+            <h2>The germs got you this time. You can do it!</h2>
             <div class="end-stats">
                 <p>${LabIcons.svg('trophy')} Score: <span style="color:#ffd700">${this.score}</span> pts</p>
-                <p>${LabIcons.svg('dna')} Puzzles Solved: <span style="color:#4ecdc4">${this.puzzlesSolved}/${this.totalPuzzles}</span></p>
+                <p>${LabIcons.svg('dna')} Questions Answered: <span style="color:#4ecdc4">${this.puzzlesSolved}/${this.totalPuzzles}</span></p>
             </div>
-            <button id="retryGame" class="primary-btn">${LabIcons.svg('retry')} Retry Experiment</button>
+            <button id="retryGame" class="primary-btn">${LabIcons.svg('retry')} Try Again</button>
         `;
         document.body.appendChild(overlay);
         document.getElementById('retryGame').addEventListener('click', () => location.reload());
