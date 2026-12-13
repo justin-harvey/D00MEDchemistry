@@ -34,6 +34,7 @@
             position: relative;
             width: 100vw;
             height: 100vh;
+            height: 100dvh;
             display: flex;
             flex-direction: column;
         }
@@ -333,20 +334,25 @@
 
         /* Start Screen */
         #startScreen {
-            position: absolute;
+            position: fixed;
             inset: 0;
+            height: 100vh;
+            height: 100dvh;
             background: radial-gradient(circle at center, #0e1e1c 0%, #05080b 75%);
             display: flex;
             flex-direction: column;
-            justify-content: center;
+            justify-content: safe center;
             align-items: center;
             text-align: center;
-            padding: 24px;
+            padding: 20px 20px calc(48px + env(safe-area-inset-bottom));
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-y;
             z-index: 200;
         }
 
         #startScreen h1 {
-            font-size: clamp(44px, 7vw, 72px);
+            font-size: clamp(36px, 6vw, 64px);
             color: #ff3b3b;
             letter-spacing: 6px;
             margin: 0;
@@ -354,30 +360,30 @@
         }
 
         #startScreen h2 {
-            font-size: clamp(18px, 3vw, 26px);
+            font-size: clamp(16px, 2.6vw, 24px);
             color: #00ff88;
-            margin: 8px 0 24px;
+            margin: 6px 0 14px;
             letter-spacing: 2px;
         }
 
         .start-desc {
             color: #b7cbd9;
             max-width: 560px;
-            line-height: 1.6;
-            font-size: 15px;
-            margin: 0 0 22px;
+            line-height: 1.5;
+            font-size: 14px;
+            margin: 0 0 16px;
         }
 
         .start-controls {
             display: grid;
-            grid-template-columns: repeat(2, minmax(180px, 1fr));
-            gap: 8px 20px;
+            grid-template-columns: repeat(2, minmax(170px, 1fr));
+            gap: 6px 18px;
             background: rgba(255, 255, 255, 0.04);
             border: 1px solid rgba(0, 255, 136, 0.3);
             border-radius: 8px;
-            padding: 14px 20px;
-            margin-bottom: 28px;
-            font-size: 13px;
+            padding: 12px 18px;
+            margin-top: 18px;
+            font-size: 12px;
             color: #cbd5e1;
             text-align: left;
         }
@@ -689,6 +695,11 @@
                 solve all 6 interactive chemistry stations to unlock blast doors, grab health packs
                 and the master keycard, and escape!
             </p>
+            <div class="mode-selector" role="group" aria-label="Game Mode">
+                <button type="button" class="mode-btn selected" data-mode="1">🧪 Floor 1: General Chem (6 Puzzles)</button>
+                <button type="button" class="mode-btn" data-mode="2">🔥 Full Lab: Floors 1 &amp; 2 (12 Puzzles)</button>
+            </div>
+            <button id="startButton" class="primary-btn">🧪 START EXPERIMENT</button>
             <div class="start-controls">
                 <div><b>W / A / S / D</b> — Move &amp; Strafe</div>
                 <div><b>Mouse / Arrows</b> — Look Around</div>
@@ -697,11 +708,6 @@
                 <div><b>iPad / Touch</b> — Left Stick + Drag to Look</div>
                 <div><b>1 – 4 / Tap</b> — Answer Chemistry Quiz</div>
             </div>
-            <div class="mode-selector" role="group" aria-label="Game Mode">
-                <button type="button" class="mode-btn selected" data-mode="1">🧪 Floor 1: General Chem (6 Puzzles)</button>
-                <button type="button" class="mode-btn" data-mode="2">🔥 Full Lab: Floors 1 &amp; 2 (12 Puzzles)</button>
-            </div>
-            <button id="startButton" class="primary-btn">🧪 START EXPERIMENT</button>
         </div>
 
         <div id="ui">

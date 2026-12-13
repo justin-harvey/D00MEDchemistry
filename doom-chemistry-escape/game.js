@@ -293,10 +293,12 @@ class DoomChemistryGame {
     }
 
     resizeCanvas() {
+        const container = document.getElementById('gameContainer');
         const hud = document.getElementById('hud');
         const hudHeight = hud ? hud.offsetHeight || 88 : 88;
-        const viewWidth = window.innerWidth;
-        const viewHeight = Math.max(200, window.innerHeight - hudHeight);
+        const viewWidth = (container && container.clientWidth) || window.innerWidth;
+        const totalHeight = (container && container.clientHeight) || (window.visualViewport ? Math.floor(window.visualViewport.height) : window.innerHeight);
+        const viewHeight = Math.max(200, totalHeight - hudHeight);
 
         this.canvas.width = viewWidth;
         this.canvas.height = viewHeight;
