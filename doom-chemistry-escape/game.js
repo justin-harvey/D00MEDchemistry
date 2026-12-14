@@ -331,7 +331,192 @@ class DoomChemistryGame {
             }
         ];
 
-        this.allPuzzles = [...this.chemistryPuzzles, ...this.advancedPuzzles];
+        // Full Facility Floor 1: Atomic Discovery & Chemistry Pioneers (IB Nature of Science)
+        this.discoveryPuzzles = [
+            {
+                id: 13,
+                type: 'dalton',
+                title: '{{atom}} John Dalton’s Atomic Theory',
+                question: 'In 1803, John Dalton proposed the first modern atomic theory. What did Dalton state about elements and atoms?',
+                options: [
+                    'Atoms are made mostly of empty space',
+                    'All matter is made of tiny atoms, and atoms of the same element are identical',
+                    'Electrons orbit the nucleus in fixed energy levels',
+                    'Atoms can be created or destroyed during chemical reactions'
+                ],
+                correct: 1,
+                explanation: 'Dalton proposed that matter consists of tiny atoms, atoms of a given element are identical, and they combine in simple whole-number ratios.',
+                reward: 120,
+                funFact: 'John Dalton also studied color blindness — which is still called "Daltonism" in many languages!'
+            },
+            {
+                id: 14,
+                type: 'thomson',
+                title: '{{bolt}} J.J. Thomson & the Electron',
+                question: 'In 1897, J.J. Thomson used a cathode ray tube to discover which negatively charged subatomic particle?',
+                options: ['The proton', 'The neutron', 'The electron', 'The alpha particle'],
+                correct: 2,
+                explanation: 'Thomson showed that cathode rays bent toward a positive plate, proving they were beams of negatively charged electrons.',
+                reward: 140,
+                funFact: 'Thomson proposed the "Plum Pudding" model — negative electrons scattered inside a positive sphere.'
+            },
+            {
+                id: 15,
+                type: 'rutherford',
+                title: '{{portal}} Ernest Rutherford’s Gold Foil',
+                question: 'In Ernest Rutherford’s 1909 gold foil experiment, a few alpha particles bounced straight back. What did this prove?',
+                options: [
+                    'Atoms are solid, uniform spheres',
+                    'Electrons are packed inside the nucleus',
+                    'Atoms have a tiny, dense, positively charged nucleus',
+                    'Atoms contain no empty space at all'
+                ],
+                correct: 2,
+                explanation: 'Most alpha particles passed straight through (mostly empty space), while a few bounced off a tiny, dense, positively charged nucleus.',
+                reward: 160,
+                funFact: 'Rutherford said it was as shocking as firing a cannonball at tissue paper and having it bounce back!'
+            },
+            {
+                id: 16,
+                type: 'bohr',
+                title: '{{sparkle}} Niels Bohr’s Atomic Model',
+                question: 'In 1913, Niels Bohr improved Rutherford’s model by proposing that electrons move around the nucleus in:',
+                options: [
+                    'Random straight lines',
+                    'Specific, fixed energy levels (shells)',
+                    'A solid cloud mixed with protons',
+                    'Orbits that never absorb or release energy'
+                ],
+                correct: 1,
+                explanation: 'Bohr proposed quantized energy levels (shells) — electrons absorb or emit specific packets of light when jumping between levels.',
+                reward: 160,
+                funFact: 'Bohr’s model explained why heated hydrogen gas emits distinct colored lines (its emission spectrum)!'
+            },
+            {
+                id: 17,
+                type: 'mendeleev',
+                title: '{{columns}} Dmitri Mendeleev’s Periodic Table',
+                question: 'When Dmitri Mendeleev organized the periodic table in 1869, why did he famously leave blank spaces in it?',
+                options: [
+                    'He ran out of room on his chart',
+                    'To predict undiscovered elements and their properties',
+                    'To separate metals from liquids',
+                    'Because noble gases had zero mass'
+                ],
+                correct: 1,
+                explanation: 'Mendeleev left gaps for undiscovered elements (like gallium and germanium) and accurately predicted their properties before they were found!',
+                reward: 150,
+                funFact: 'Element 101, Mendelevium (Md), is named in his honor!'
+            },
+            {
+                id: 18,
+                type: 'lavoisier',
+                title: '{{scale}} Antoine Lavoisier & Mass',
+                question: 'Antoine Lavoisier, the "Father of Modern Chemistry," established the Law of Conservation of Mass, stating that in a chemical reaction:',
+                options: [
+                    'Total mass always increases',
+                    'Total mass always decreases',
+                    'Matter is neither created nor destroyed',
+                    'Atoms turn into completely new elements'
+                ],
+                correct: 2,
+                explanation: 'In any closed chemical reaction, the total mass of the reactants equals the total mass of the products — which is why we balance equations.',
+                reward: 150,
+                funFact: 'Lavoisier also gave both Oxygen and Hydrogen their names!'
+            }
+        ];
+
+        // Classic Compact Lab: IB Chemistry Foundations
+        this.classicPuzzles = [
+            {
+                id: 19,
+                type: 'moseley-periodic',
+                title: '{{columns}} Modern Periodic Table',
+                question: 'Henry Moseley proved in 1913 that the modern periodic table should be ordered by which property instead of atomic mass?',
+                options: [
+                    'Atomic number (number of protons)',
+                    'Number of neutrons',
+                    'Boiling point',
+                    'Atomic radius'
+                ],
+                correct: 0,
+                explanation: 'Moseley used X-ray spectra to show that ordering elements by atomic number (Z) fixes inconsistencies in Mendeleev’s original table.',
+                reward: 130,
+                funFact: 'Ordering by atomic number fixed pairs like Argon (Ar) and Potassium (K) that were swapped by atomic mass!'
+            },
+            {
+                id: 20,
+                type: 'equation-balancing',
+                title: '{{scale}} Balancing Chemical Equations',
+                question: 'Which equation correctly balances the reaction of hydrogen and oxygen to form water?',
+                options: [
+                    '2H₂ + O₂ → 2H₂O',
+                    'H₂ + 2O₂ → H₂O',
+                    'H₂ + O₂ → 2H₂O',
+                    '3H₂ + O₂ → 3H₂O'
+                ],
+                correct: 0,
+                explanation: '2H₂ + O₂ → 2H₂O has 4 hydrogen atoms and 2 oxygen atoms on both sides, conserving mass.',
+                reward: 140,
+                funFact: 'Rocket engines burn liquid H₂ and O₂ — their exhaust is pure water vapor!'
+            },
+            {
+                id: 21,
+                type: 'vsepr-shape',
+                title: '{{microscope}} Molecular Geometry (VSEPR)',
+                question: 'According to VSEPR theory, which molecule has a bent (V-shaped) molecular geometry?',
+                options: [
+                    'CO₂ (carbon dioxide)',
+                    'H₂O (water)',
+                    'CH₄ (methane)',
+                    'NH₃ (ammonia)'
+                ],
+                correct: 1,
+                explanation: 'Water (H₂O) has 2 bonding pairs and 2 lone pairs on oxygen, pushing the H–O–H bonds into a bent ~104.5° shape.',
+                reward: 150,
+                funFact: 'Water’s bent shape makes it polar — without it, ice wouldn’t float and life on Earth wouldn’t exist!'
+            },
+            {
+                id: 22,
+                type: 'avogadro-mole',
+                title: '{{flask}} Avogadro’s Constant & the Mole',
+                question: 'In IB Chemistry, Avogadro’s constant (6.02 × 10²³) represents the number of particles in one:',
+                options: ['Gram', 'Mole', 'Liter', 'Atom'],
+                correct: 1,
+                explanation: 'One mole of any substance contains exactly 6.02 × 10²³ elementary entities (atoms, molecules, or ions).',
+                reward: 140,
+                funFact: 'Named after Italian scientist Amedeo Avogadro — chemists even celebrate Mole Day on October 23 (10/23)!'
+            },
+            {
+                id: 23,
+                type: 'ph-scale',
+                title: '{{beaker}} Acids, Bases & pH',
+                question: 'What is the pH of an acidic solution with [H⁺] = 1 × 10⁻⁴ mol dm⁻³?',
+                options: ['pH 4', 'pH 10', 'pH 7', 'pH 14'],
+                correct: 0,
+                explanation: 'Using pH = −log₁₀[H⁺] = −log₁₀(1 × 10⁻⁴) = 4, which is acidic (below 7).',
+                reward: 160,
+                funFact: 'Each 1-unit drop on the pH scale means the solution is 10 times more acidic!'
+            },
+            {
+                id: 24,
+                type: 'boyles-law',
+                title: '{{flame}} Boyle’s Gas Law',
+                question: 'According to Robert Boyle’s Law (at constant temperature), if you double the pressure on a gas, its volume:',
+                options: ['Doubles', 'Halves', 'Stays the same', 'Quadruples'],
+                correct: 1,
+                explanation: 'Pressure and volume are inversely proportional (P₁V₁ = P₂V₂), so doubling pressure cuts volume in half.',
+                reward: 150,
+                funFact: 'Scuba divers must never hold their breath while rising — lower water pressure makes air in the lungs expand!'
+            }
+        ];
+
+        this.allPuzzles = [
+            ...this.chemistryPuzzles,
+            ...this.advancedPuzzles,
+            ...this.discoveryPuzzles,
+            ...this.classicPuzzles
+        ];
 
         this.resizeCanvas();
         this.initializeTextures();
@@ -1139,24 +1324,43 @@ class DoomChemistryGame {
             for (let x = 20; x <= 26; x++) this.floorMap[y][x] = 1;
         }
 
-        const baseId = floor === 1 ? 0 : 6;
+        let baseId = 0;
+        let names = ['Proton Counter Terminal', 'Neutron Mass Spectrometer (Mezzanine)', 'Electron Cloud Microscope', 'Ion Charge Console (Refinery)', 'Isotope Analyzer (Skybridge)', 'Nucleus Vault Chamber'];
+
+        if (this.gameMode === 'full' && floor === 1) {
+            baseId = 12; // Atomic Discovery & Chemistry Pioneers (IDs 13–18)
+            names = [
+                'Dalton Atomic Archive',
+                'Thomson Cathode Ray Lab (Mezzanine)',
+                'Rutherford Gold Foil Bay',
+                'Bohr Energy Level Console (Refinery)',
+                'Mendeleev Periodic Archive (Skybridge)',
+                'Lavoisier Balance Vault'
+            ];
+        } else if (floor === 2) {
+            baseId = 6; // IB Applied Chemistry (IDs 7–12)
+            names = [
+                'Orbital Spectrometer',
+                'Calorimetry Bay (Mezzanine)',
+                'Cryo Organic Synth Desk',
+                'Refinery Kinetics Monitor',
+                'Skybridge Equilibrium Reactor',
+                'Quantum Voltaic Cell'
+            ];
+        }
 
         this.doors = [
-            { mapX: 19, mapY: 10, locked: true, puzzleId: baseId + 1, openProgress: 0, label: 'East Refinery Blast Door' },
-            { mapX: 19, mapY: 18, locked: true, puzzleId: baseId + 4, openProgress: 0, label: 'Quantum Vault Blast Door' }
+            { mapX: 19, mapY: 10, locked: true, puzzleId: baseId + 1, stationNum: 1, openProgress: 0, label: 'East Refinery Blast Door' },
+            { mapX: 19, mapY: 18, locked: true, puzzleId: baseId + 4, stationNum: 4, openProgress: 0, label: 'Quantum Vault Blast Door' }
         ];
 
-        const names = floor === 1
-            ? ['Proton Counter Terminal', 'Neutron Mass Spectrometer (Mezzanine)', 'Electron Cloud Microscope', 'Ion Charge Console (Refinery)', 'Isotope Analyzer (Skybridge)', 'Nucleus Vault Chamber']
-            : ['Orbital Spectrometer', 'Calorimetry Bay (Mezzanine)', 'Cryo Organic Synth Desk', 'Refinery Kinetics Monitor', 'Skybridge Equilibrium Reactor', 'Quantum Voltaic Cell'];
-
         this.puzzleStations = [
-            { mapX: 4, mapY: 10, puzzleId: baseId + 1, solved: false, type: 'computer', name: names[0] },
-            { mapX: 12, mapY: 10, puzzleId: baseId + 2, solved: false, type: 'periodicTable', name: names[1] },
-            { mapX: 12, mapY: 2, puzzleId: baseId + 3, solved: false, type: 'microscope', name: names[2] },
-            { mapX: 24, mapY: 7, puzzleId: baseId + 4, solved: false, type: 'computer', name: names[3] },
-            { mapX: 8, mapY: 19, puzzleId: baseId + 5, solved: false, type: 'periodicTable', name: names[4] },
-            { mapX: 24, mapY: 18, puzzleId: baseId + 6, solved: false, type: 'microscope', name: names[5] }
+            { mapX: 4, mapY: 10, puzzleId: baseId + 1, stationNum: 1, solved: false, type: 'computer', name: names[0] },
+            { mapX: 12, mapY: 10, puzzleId: baseId + 2, stationNum: 2, solved: false, type: 'periodicTable', name: names[1] },
+            { mapX: 12, mapY: 2, puzzleId: baseId + 3, stationNum: 3, solved: false, type: 'microscope', name: names[2] },
+            { mapX: 24, mapY: 7, puzzleId: baseId + 4, stationNum: 4, solved: false, type: 'computer', name: names[3] },
+            { mapX: 8, mapY: 19, puzzleId: baseId + 5, stationNum: 5, solved: false, type: 'periodicTable', name: names[4] },
+            { mapX: 24, mapY: 18, puzzleId: baseId + 6, stationNum: 6, solved: false, type: 'microscope', name: names[5] }
         ];
 
         this.puzzleStations.forEach(station => {
@@ -1262,16 +1466,16 @@ class DoomChemistryGame {
             [1, 1, 1, 2, 2, 2, 2, 2, 1, 1, 1, 1]
         ];
 
-        const baseId = floor === 1 ? 0 : 6;
+        const baseId = floor === 1 ? 18 : 6; // Classic IB Foundations (IDs 19–24) on Floor 1
 
         // Doors linked to puzzle IDs
         this.doors = [
-            { mapX: 4, mapY: 3, locked: true, puzzleId: baseId + 1, openProgress: 0, label: 'Sector B Door' },
-            { mapX: 8, mapY: 3, locked: true, puzzleId: baseId + 2, openProgress: 0, label: 'Sector C Door' },
-            { mapX: 4, mapY: 5, locked: true, puzzleId: baseId + 3, openProgress: 0, label: 'Sector D Door' },
-            { mapX: 8, mapY: 5, locked: true, puzzleId: baseId + 4, openProgress: 0, label: 'Sector F Door' },
-            { mapX: 1, mapY: 4, locked: true, puzzleId: baseId + 5, openProgress: 0, label: 'West Shortcut' },
-            { mapX: 10, mapY: 4, locked: true, puzzleId: baseId + 6, openProgress: 0, label: 'East Shortcut' }
+            { mapX: 4, mapY: 3, locked: true, puzzleId: baseId + 1, stationNum: 1, openProgress: 0, label: 'Sector B Door' },
+            { mapX: 8, mapY: 3, locked: true, puzzleId: baseId + 2, stationNum: 2, openProgress: 0, label: 'Sector C Door' },
+            { mapX: 4, mapY: 5, locked: true, puzzleId: baseId + 3, stationNum: 3, openProgress: 0, label: 'Sector D Door' },
+            { mapX: 8, mapY: 5, locked: true, puzzleId: baseId + 4, stationNum: 4, openProgress: 0, label: 'Sector F Door' },
+            { mapX: 1, mapY: 4, locked: true, puzzleId: baseId + 5, stationNum: 5, openProgress: 0, label: 'West Shortcut' },
+            { mapX: 10, mapY: 4, locked: true, puzzleId: baseId + 6, stationNum: 6, openProgress: 0, label: 'East Shortcut' }
         ];
 
         const names = floor === 1
@@ -1279,12 +1483,12 @@ class DoomChemistryGame {
             : ['Orbital Spectrometer', 'Calorimetry Bay', 'Organic Synth Desk', 'Kinetics Monitor', 'Equilibrium Reactor', 'Voltaic Cell Bench'];
 
         this.puzzleStations = [
-            { mapX: 2, mapY: 2, puzzleId: baseId + 1, solved: false, type: 'computer', name: names[0] },
-            { mapX: 6, mapY: 2, puzzleId: baseId + 2, solved: false, type: 'periodicTable', name: names[1] },
-            { mapX: 10, mapY: 2, puzzleId: baseId + 3, solved: false, type: 'microscope', name: names[2] },
-            { mapX: 2, mapY: 6, puzzleId: baseId + 4, solved: false, type: 'computer', name: names[3] },
-            { mapX: 6, mapY: 6, puzzleId: baseId + 5, solved: false, type: 'periodicTable', name: names[4] },
-            { mapX: 10, mapY: 6, puzzleId: baseId + 6, solved: false, type: 'microscope', name: names[5] }
+            { mapX: 2, mapY: 2, puzzleId: baseId + 1, stationNum: 1, solved: false, type: 'computer', name: names[0] },
+            { mapX: 6, mapY: 2, puzzleId: baseId + 2, stationNum: 2, solved: false, type: 'periodicTable', name: names[1] },
+            { mapX: 10, mapY: 2, puzzleId: baseId + 3, stationNum: 3, solved: false, type: 'microscope', name: names[2] },
+            { mapX: 2, mapY: 6, puzzleId: baseId + 4, stationNum: 4, solved: false, type: 'computer', name: names[3] },
+            { mapX: 6, mapY: 6, puzzleId: baseId + 5, stationNum: 5, solved: false, type: 'periodicTable', name: names[4] },
+            { mapX: 10, mapY: 6, puzzleId: baseId + 6, stationNum: 6, solved: false, type: 'microscope', name: names[5] }
         ];
 
         this.puzzleStations.forEach(station => {
@@ -2204,7 +2408,8 @@ class DoomChemistryGame {
                 this.showTemporaryMessage(`{{unlock}} Keycard Override! ${door.label} unlocked!`, '#00ff88');
             } else {
                 this.playSound(180, 150, 'sawtooth', 0.06);
-                this.showTemporaryMessage(`{{lock}} ${door.label} is locked! Solve Chemistry Station #${door.puzzleId} (or use a Keycard).`, '#ff6b6b');
+                const stationNum = door.stationNum || door.puzzleId;
+                this.showTemporaryMessage(`{{lock}} ${door.label} is locked! Solve Chemistry Station #${stationNum} (or use a Keycard).`, '#ff6b6b');
             }
         }
     }
@@ -3135,16 +3340,18 @@ class DoomChemistryGame {
             let showLock = false;
             const actionPrefix = this.isTouchDevice ? 'Tap SOLVE' : '[E] Use';
             if (this.hoveredTarget.kind === 'station') {
+                const stationNum = this.hoveredTarget.obj.stationNum || this.hoveredTarget.obj.puzzleId;
                 promptText = `${actionPrefix} ${this.hoveredTarget.obj.name}`;
-                subText = `Chemistry Station #${this.hoveredTarget.obj.puzzleId}`;
+                subText = `Chemistry Station #${stationNum}`;
             } else if (this.hoveredTarget.kind === 'secret') {
                 promptText = `${this.isTouchDevice ? 'Tap PUSH:' : '[E]'} ${this.arenaText.pushPrompt}`;
                 subText = this.arenaText.pushSub;
             } else if (this.hoveredTarget.kind === 'door') {
                 const door = this.hoveredTarget.obj;
+                const stationNum = door.stationNum || door.puzzleId;
                 promptText = this.player.keys > 0
                     ? `${this.isTouchDevice ? 'Tap UNLOCK' : '[E] Unlock'} ${door.label} (Keycard)`
-                    : `${door.label} — Solve Station #${door.puzzleId}`;
+                    : `${door.label} — Solve Station #${stationNum}`;
                 showLock = this.player.keys <= 0;
                 subText = this.player.keys > 0 ? 'Master Keycard Ready' : 'Locked Security Door';
             }
