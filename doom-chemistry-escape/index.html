@@ -192,6 +192,28 @@
             box-shadow: 0 0 14px rgba(0, 255, 136, 0.3);
         }
 
+        .mode-btn-boss {
+            border-color: #9a3f1d;
+            color: #fdba74;
+        }
+
+        .mode-btn-geode {
+            border-color: #6d4aa8;
+            color: #d8b4fe;
+        }
+
+        .mode-btn-boss.selected {
+            background: rgba(251, 146, 60, 0.18);
+            border-color: #fb923c;
+            box-shadow: 0 0 14px rgba(251, 146, 60, 0.35);
+        }
+
+        .mode-btn-geode.selected {
+            background: rgba(168, 85, 247, 0.2);
+            border-color: #c084fc;
+            box-shadow: 0 0 14px rgba(168, 85, 247, 0.4);
+        }
+
         @media (max-width: 768px) {
             #hud {
                 padding: 8px 12px;
@@ -697,8 +719,10 @@
             </p>
             <div class="mode-selector" role="group" aria-label="Game Mode">
                 <button type="button" class="mode-btn selected" data-mode="hangar"><i data-icon="columns"></i> Grand Hangar (IB Atomic Structure — 6 Qs)</button>
-                <button type="button" class="mode-btn" data-mode="full"><i data-icon="flame"></i> Full Facility (2 Floors: Pioneers &amp; IB Lab — 12 Qs)</button>
+                <button type="button" class="mode-btn" data-mode="full"><i data-icon="flame"></i> Full Facility (4 Floors: Pioneers, IB Lab &amp; 2 Bosses — 18 Qs)</button>
                 <button type="button" class="mode-btn" data-mode="classic"><i data-icon="flask"></i> Classic Compact Lab (IB Foundations — 6 Qs)</button>
+                <button type="button" class="mode-btn mode-btn-boss" data-mode="foundry"><i data-icon="shield"></i> The Foundry (Boss 1: Ferrum Rex, Metals — 3 Qs)</button>
+                <button type="button" class="mode-btn mode-btn-boss mode-btn-geode" data-mode="geode"><i data-icon="sparkle"></i> The Geode (Boss 2: Mohstrosity, Minerals — 3 Qs)</button>
             </div>
             <button id="startButton" class="primary-btn"><i data-icon="flask"></i> START EXPERIMENT</button>
             <div class="start-controls">
@@ -791,6 +815,8 @@
     </div>
 
     <script src="icons.js"></script>
+    <script src="boss.js"></script>
+    <script src="boss-geode.js"></script>
     <script src="game.js"></script>
 </body>
 </html>

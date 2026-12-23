@@ -82,7 +82,7 @@ class DoomChemistryGame {
         this.puzzlesSolved = 0;
         this.floorPuzzlesSolved = 0;
         this.currentFloor = 1;
-        this.gameMode = 'hangar'; // 'hangar' (sprawling 6), 'full' (sprawling + Floor 2 = 12), 'classic' (compact 6)
+        this.gameMode = 'hangar'; // 'hangar' (sprawling 6), 'full' (4 floors: 6 + 6 + two bosses with 3 each), 'classic' (compact 6), 'foundry' / 'geode' (one boss level)
         this.maxFloors = 1;
         this.totalPuzzles = 6;
         this.gameTime = 0;
@@ -174,6 +174,8 @@ class DoomChemistryGame {
         this.arenaEnemyTypes = ARENA_ENEMY_TYPES;
         this.arenaTuning = ARENA_TUNING;
         this.arena = null;
+        this.boss = null; // Set only on boss levels (see boss.js and boss-geode.js)
+        this.bossesBeaten = [];
         this.mapOffsetX = 0;
 
         // Floor 1: High School IB Chemistry — Atomic Structure (Protons, Neutrons, Electrons)
@@ -515,7 +517,9 @@ class DoomChemistryGame {
             ...this.chemistryPuzzles,
             ...this.advancedPuzzles,
             ...this.discoveryPuzzles,
-            ...this.classicPuzzles
+            ...this.classicPuzzles,
+            ...FOUNDRY_LEVEL.puzzles,
+            ...GEODE_LEVEL.puzzles
         ];
 
         this.resizeCanvas();
@@ -572,7 +576,9 @@ class DoomChemistryGame {
             teleporter: () => this.createTeleporterTexture(),
             superoxide: () => this.createRogueMoleculeTexture(ARENA_TEX.tough[0], ARENA_TEX.tough[1], ARENA_TEX.tough[2]),
             gasCloud: () => this.createGasCloudTexture(ARENA_TEX.gas[0], ARENA_TEX.gas[1], ARENA_TEX.gas[2]),
-            antioxidant: () => this.createAntioxidantTexture(ARENA_TEX.pickup[0], ARENA_TEX.pickup[1], ARENA_TEX.pickup[2])
+            antioxidant: () => this.createAntioxidantTexture(ARENA_TEX.pickup[0], ARENA_TEX.pickup[1], ARENA_TEX.pickup[2]),
+            ...FOUNDRY_TEXTURES,
+            ...GEODE_TEXTURES
         };
 
         for (const [name, fn] of Object.entries(builders)) {
@@ -1202,12 +1208,35 @@ class DoomChemistryGame {
         if (f === 2) return 0.52;  // Upper Step
         if (f === 4) return 0.26;  // Lower Step
         if (f === 5) return -0.16; // Cryo Step Down
+        if (f === 7) return -0.16; // Molten iron channel (Foundry)
+        if (f === 8) return 0.26;  // Raised station plate (Foundry)
+        if (f === 10) return -0.16; // Agate bowl (Geode)
+        if (f === 11) return 0.26; // Crystal ledge (Geode)
+        if (f === 12) return -0.16; // Scalding brine (Geode)
         if (f === 3) return -0.32; // Sunken Cryo-Containment Bay
         return 0;                  // Main Atrium Floor
     }
 
+    // Each boss level is a mode of its own, and they are the last floors of the Full Facility.
+    // Returns the level description, or null on an ordinary floor
+    bossLevel(floor) {
+        if (this.gameMode === 'full') return { 3: FOUNDRY_LEVEL, 4: GEODE_LEVEL }[floor] || null;
+        return { foundry: FOUNDRY_LEVEL, geode: GEODE_LEVEL }[this.gameMode] || null;
+    }
+
+    // Floors and puzzles in each mode
+    setModeTotals() {
+        this.maxFloors = this.gameMode === 'full' ? 4 : 1;
+        this.totalPuzzles = 0;
+        for (let f = 1; f <= this.maxFloors; f++) this.totalPuzzles += this.bossLevel(f) ? this.bossLevel(f).stations.length : 6;
+    }
+
     generateLevel(floor = 1) {
-        if (this.gameMode === 'classic') {
+        this.boss = null;
+        const level = this.bossLevel(floor);
+        if (level) {
+            this.generateBossLevel(floor, level);
+        } else if (this.gameMode === 'classic') {
             this.generateClassicLevel(floor);
         } else {
             this.generateHangarLevel(floor);
@@ -1540,6 +1569,56 @@ class DoomChemistryGame {
         ];
     }
 
+    // Boss level: built from the text map in its level description
+    generateBossLevel(floor, level) {
+        this.currentFloor = floor;
+        this.floorPuzzlesSolved = 0;
+        this.teleporter = null;
+        this.arena = null;
+        this.mapOffsetX = 0;
+        this.MAP_WIDTH = level.map[0].length;
+        this.MAP_HEIGHT = level.map.length;
+        this.CEILING_Z = level.ceilingHeight;
+        this.MAX_DEPTH = 26;
+        this.enemies = [];
+        this.items = [];
+        this.doors = [];
+        this.puzzleStations = [];
+
+        const T = this.TILE_SIZE;
+        const grid = (fn) => level.map.map((row, y) => Array.from(row, (ch, x) => fn(ch, x, y)));
+        this.map = grid(ch => (ch === '#' || ch === '%' || ch === '*') ? 1 : ch === 'G' ? 2 : ch === 'S' ? 3 : 0);
+        this.wallTypes = grid(ch => level.walls[ch] || level.walls.other);
+        this.floorMap = grid(ch => level.floors[ch] || level.floors.other);
+        let den = null;
+
+        // Three different questions each attempt
+        const puzzles = level.puzzles.slice();
+        for (let i = puzzles.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [puzzles[i], puzzles[j]] = [puzzles[j], puzzles[i]];
+        }
+
+        grid((ch, x, y) => {
+            if (ch === 'P') {
+                this.player.x = (x + 0.5) * T;
+                this.player.y = (y + 0.5) * T;
+                this.player.angle = level.startAngle || 0;
+                this.player.elevation = 0;
+            } else if (ch === 'B') {
+                den = [(x + 0.5) * T, (y + 0.5) * T];
+            } else if (ch === 'H') {
+                this.items.push({ mapX: x, mapY: y, type: 'health', value: 25 });
+            } else if (ch === 'G') {
+                this.doors.push({ mapX: x, mapY: y, locked: true, gate: true, openProgress: 0, label: 'Boss Gate' });
+            } else if (ch === 'S') {
+                const n = this.puzzleStations.length;
+                this.puzzleStations.push({ mapX: x, mapY: y, puzzleId: puzzles[n].id, stationNum: n + 1, solved: false, ...level.stations[n] });
+            }
+        });
+        this.boss = new level.BossClass(this, ...den, level);
+    }
+
     // ==================== INPUT & EVENTS ====================
 
     setupEventListeners() {
@@ -1681,8 +1760,7 @@ class DoomChemistryGame {
                 document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('selected'));
                 btn.classList.add('selected');
                 this.gameMode = btn.dataset.mode || 'hangar';
-                this.maxFloors = this.gameMode === 'full' ? 2 : 1;
-                this.totalPuzzles = this.maxFloors * 6;
+                this.setModeTotals();
                 this.generateLevel(1);
                 this.updateHUD();
             });
@@ -1892,7 +1970,7 @@ class DoomChemistryGame {
         const startScreen = document.getElementById('startScreen');
         if (startScreen) startScreen.style.display = 'none';
 
-        this.totalPuzzles = this.maxFloors * 6;
+        this.setModeTotals();
         this.gameStarted = true;
         this.gameStartTime = Date.now();
         this.lastFrameTime = performance.now();
@@ -1906,7 +1984,9 @@ class DoomChemistryGame {
         setTimeout(() => this.playSound(659, 140, 'triangle'), 100);
         setTimeout(() => this.playSound(784, 220, 'triangle'), 200);
 
-        this.showTemporaryMessage('{{flask}} Solve the chemistry stations & zap rogue molecules (Space / ZAP)!', '#00ff88');
+        this.showTemporaryMessage(this.boss
+            ? this.boss.text.start
+            : '{{flask}} Solve the chemistry stations & zap rogue molecules (Space / ZAP)!', '#00ff88');
         setTimeout(() => this.showChemistryPun(), 2800);
     }
 
@@ -1920,7 +2000,7 @@ class DoomChemistryGame {
             this.wipeCtx.fillStyle = '#ff3b3b';
             this.wipeCtx.font = 'bold 42px Courier New, monospace';
             this.wipeCtx.textAlign = 'center';
-            this.wipeCtx.fillText(`FLOOR ${this.currentFloor}`, this.wipeCanvas.width / 2, this.wipeCanvas.height / 2);
+            this.wipeCtx.fillText(this.boss ? this.boss.text.wipeTitle : `FLOOR ${this.currentFloor}`, this.wipeCanvas.width / 2, this.wipeCanvas.height / 2);
             this.wipeCtx.textAlign = 'left';
         } else {
             this.wipeCtx.drawImage(this.canvas, 0, 0);
@@ -1974,7 +2054,9 @@ class DoomChemistryGame {
             }
         }
 
-        if (hitEnemy && hitEnemy.arena) {
+        if (!hitEnemy && this.boss) {
+            this.boss.tryHit();
+        } else if (hitEnemy && hitEnemy.arena) {
             this.zapArenaEnemy(hitEnemy);
         } else if (hitEnemy) {
             hitEnemy.alive = false;
@@ -2050,6 +2132,7 @@ class DoomChemistryGame {
             this.handleMovement(dt);
             this.updateEnemies(dt);
             this.updateArena(dt);
+            if (this.boss) this.boss.update(dt);
             this.checkItemCollisions();
             this.checkTeleporter();
             this.updateHoveredTarget();
@@ -2059,15 +2142,21 @@ class DoomChemistryGame {
         this.renderChemistFace();
 
         // Check floor completion / win condition
-        if (this.floorPuzzlesSolved >= 6) {
+        if (this.boss && this.boss.defeated && !this.bossesBeaten.includes(this.boss.text.winLine)) {
+            this.bossesBeaten.push(this.boss.text.winLine);
+        }
+        if (this.boss ? this.boss.defeated : this.floorPuzzlesSolved >= 6) {
             if (this.currentFloor < this.maxFloors) {
                 if (!this.teleporter) {
-                    this.teleporter = this.gameMode === 'classic'
+                    const next = this.bossLevel(this.currentFloor + 1);
+                    this.teleporter = this.boss ? this.boss.exitSpot() : this.gameMode === 'classic'
                         ? { mapX: 5, mapY: 4 }
                         : { mapX: 12 + this.mapOffsetX, mapY: 11 };
                     this.playSound(440, 180, 'triangle');
                     setTimeout(() => this.playSound(880, 280, 'triangle'), 140);
-                    this.showTemporaryMessage('{{portal}} Floor 1 Complete! Step into the Purple Teleporter on the Central Deck for Floor 2!', '#c084fc');
+                    this.showTemporaryMessage(next
+                        ? next.text.portalPrompt
+                        : '{{portal}} Floor 1 Complete! Step into the Purple Teleporter on the Central Deck for Floor 2!', '#c084fc');
                 }
             } else if (!this.gameWon) {
                 this.gameWon = true;
@@ -2131,6 +2220,10 @@ class DoomChemistryGame {
 
     handleHealthDepleted() {
         if (this.player.health > 0 || this.gameOver) return;
+        if (this.boss) {
+            this.boss.playerDefeated(); // Retry the boss without replaying the earlier floors
+            return;
+        }
         if (this.isInArena()) {
             this.arenaDefeat();
             return;
@@ -2144,14 +2237,14 @@ class DoomChemistryGame {
         const tx = this.teleporter.mapX * this.TILE_SIZE + this.TILE_SIZE / 2;
         const ty = this.teleporter.mapY * this.TILE_SIZE + this.TILE_SIZE / 2;
         if (Math.hypot(this.player.x - tx, this.player.y - ty) < 34) {
-            // Classic DOOM teleporter transition into Floor 2!
+            // Classic DOOM teleporter transition to the next floor!
             this.playSound(330, 140, 'sine');
             setTimeout(() => this.playSound(660, 160, 'triangle'), 90);
             setTimeout(() => this.playSound(1320, 260, 'sine'), 180);
             this.generateLevel(this.currentFloor + 1);
             this.triggerScreenMelt('#1c1033');
             this.setFaceMood('grin', 2.0);
-            this.showTemporaryMessage('{{portal}} Teleported to Floor 2: Advanced Chemistry Lab!', '#c084fc');
+            this.showTemporaryMessage(this.boss ? this.boss.text.arrive : '{{portal}} Teleported to Floor 2: Advanced Chemistry Lab!', '#c084fc');
         }
     }
 
@@ -2277,6 +2370,13 @@ class DoomChemistryGame {
             }
         }
 
+        // The boss is solid: the player can back away from it but not walk through it
+        if (this.boss && oldX !== null && !this.boss.dead) {
+            const now = Math.hypot(oldX - this.boss.x, oldY - this.boss.y);
+            const next = Math.hypot(x - this.boss.x, y - this.boss.y);
+            if (next < 60 && next < now) return true;
+        }
+
         // Keep player from walking directly inside puzzle station pedestals
         for (const station of this.puzzleStations) {
             const sx = station.mapX * this.TILE_SIZE + this.TILE_SIZE / 2;
@@ -2342,7 +2442,7 @@ class DoomChemistryGame {
         // Check locked doors if no station is closer
         if (!best) {
             for (const door of this.doors) {
-                if (!door.locked) continue;
+                if (!door.locked || door.gate) continue; // The boss gate works by itself
                 const dx = door.mapX * this.TILE_SIZE + this.TILE_SIZE / 2;
                 const dy = door.mapY * this.TILE_SIZE + this.TILE_SIZE / 2;
                 const d = Math.hypot(this.player.x - dx, this.player.y - dy);
@@ -2824,10 +2924,7 @@ class DoomChemistryGame {
 
             setTimeout(() => {
                 this.closePuzzle();
-                if (this.player.health <= 0 && !this.gameOver) {
-                    this.gameOver = true;
-                    this.showGameOverScreen();
-                }
+                this.handleHealthDepleted();
             }, 2200);
         }
     }
@@ -2857,6 +2954,8 @@ class DoomChemistryGame {
             door.locked = false;
             this.showTemporaryMessage(`{{unlock}} ${door.label} Unlocked! (${this.puzzlesSolved}/${this.totalPuzzles} solved)`, '#00ff88');
         }
+
+        if (this.boss) this.boss.onStationSolved();
 
         setTimeout(() => this.showChemistryPun(), 2400);
     }
@@ -2908,7 +3007,10 @@ class DoomChemistryGame {
 
         const projScale = w / (2 * this.PLANE_LEN);
         const bobOffset = Math.sin(this.player.bobPhase) * 3.5 * this.player.bobAmount;
-        const horizonY = Math.floor(h / 2 + bobOffset);
+        const shake = this.boss ? this.boss.shake : 0;
+        const shakeOffset = shake > 0 ? Math.sin(performance.now() * 0.055) * shake * h * 0.028 : 0;
+        const lookUp = this.boss ? this.boss.tilt * h * 0.27 : 0; // Look up at the boss when he looms
+        const horizonY = Math.floor(h / 2 + bobOffset + shakeOffset + lookUp);
         const eyeZ = Math.max(0.2, Math.min(this.CEILING_Z - 0.35, 0.55 + this.player.elevation));
         const ceilHeightAboveEye = this.CEILING_Z - eyeZ;
         const labLightPulse = 0.96 + Math.sin(performance.now() * 0.0035) * 0.04;
@@ -2919,9 +3021,27 @@ class DoomChemistryGame {
             this.textureData.rampFloor,    // 2: Upper Step
             this.textureData.cryoFloor,    // 3: Sunken Cryo Bay
             this.textureData.rampFloor,    // 4: Lower Step
-            this.textureData.rampFloor     // 5: Cryo Step Down
+            this.textureData.rampFloor,    // 5: Cryo Step Down
+            this.textureData.foundryFloor, // 6: Foundry floor
+            this.textureData.molten,       // 7: Molten iron
+            this.textureData.foundryPlate, // 8: Foundry station plate
+            this.textureData.geodeFloor,   // 9: Geode cave floor
+            this.textureData.geodeBowl,    // 10: Agate bowl
+            this.textureData.geodeLedge,   // 11: Crystal ledge
+            this.textureData.brine         // 12: Scalding brine
         ];
-        const ceilTex = this.textureData.ceiling;
+        const wallTexList = [
+            this.textureData.labWall,
+            this.textureData.labWall,      // 1: Steel lab wall
+            this.textureData.brick,        // 2: Brick
+            this.textureData.door,         // 3: Door
+            this.textureData.foundryWall,  // 4: Foundry iron plates
+            this.textureData.oreWall,      // 5: Iron ore rock
+            this.textureData.geodeRock,    // 6: Geode cave rock
+            this.textureData.amethystWall  // 7: Amethyst crystals
+        ];
+        const moltenFlow = performance.now() * 0.006; // Texture scroll, so the metal flows
+        const ceilTex = this.textureData[this.boss ? this.boss.level.ceilingTexture : 'ceiling'];
         const riserTex = this.textureData.stepRiser;
 
         const startMapX = Math.floor(posX);
@@ -2988,15 +3108,16 @@ class DoomChemistryGame {
                     const spanStart = Math.max(yTop, Math.max(horizonY + 1, yFar));
                     const spanEnd = yBot;
                     const fTex = floorTexList[prevFloorType] || floorTexList[0];
+                    const molten = prevFloorType === 7 || prevFloorType === 12; // glowing liquid
 
                     for (let y = spanStart; y <= spanEnd; y++) {
                         const rowDist = (eyeAboveFloor * projScale) / (y - horizonY);
                         const fx = posX + rowDist * rayDirX;
                         const fy = posY + rowDist * rayDirY;
                         const tx = Math.floor(fx * texSize) & texMask;
-                        const ty = Math.floor(fy * texSize) & texMask;
+                        const ty = Math.floor(fy * texSize + (molten ? moltenFlow : 0)) & texMask;
                         const tIdx = (ty * texSize + tx) * 4;
-                        const shade = Math.max(0.16, Math.min(1.0, (1.0 - rowDist / this.MAX_DEPTH) * labLightPulse));
+                        const shade = Math.max(molten ? 0.8 : 0.16, Math.min(1.0, (1.0 - rowDist / this.MAX_DEPTH) * labLightPulse));
                         const pIdx = (y * w + x) * 4;
 
                         pixels[pIdx] = fTex[tIdx] * shade;
@@ -3076,9 +3197,7 @@ class DoomChemistryGame {
                     const drawStart = Math.max(yTop, rawStart);
                     const drawEnd = Math.min(yBot, rawEnd);
 
-                    const tex = wallType === 3
-                        ? this.textureData.door
-                        : (wallType === 2 ? this.textureData.brick : this.textureData.labWall);
+                    const tex = wallTexList[wallType] || wallTexList[1];
 
                     const vRepeat = wallType === 3 ? 1.0 : (this.CEILING_Z - prevFloorZ);
                     const step = (texSize * vRepeat) / wallSpan;
@@ -3165,8 +3284,6 @@ class DoomChemistryGame {
         const w = this.RENDER_WIDTH;
         const h = this.RENDER_HEIGHT;
         const pixels = this.framePixels;
-        const texSize = this.TEXTURE_SIZE;
-
         const sprites = [];
 
         for (const station of this.puzzleStations) {
@@ -3248,6 +3365,8 @@ class DoomChemistryGame {
             });
         }
 
+        if (this.boss) this.boss.addSprites(sprites, posX, posY);
+
         // Sort far to near
         sprites.sort((a, b) => b.distSq - a.distSq);
 
@@ -3273,8 +3392,9 @@ class DoomChemistryGame {
             const drawStartX = Math.max(0, Math.floor(-spriteWidth / 2 + spriteScreenX));
             const drawEndX = Math.min(w - 1, Math.floor(spriteWidth / 2 + spriteScreenX));
 
-            const shade = Math.max(0.25, Math.min(1.0, 1.0 - transformY / this.MAX_DEPTH));
+            const shade = Math.max(sp.bright || 0.25, Math.min(1.0, 1.0 - transformY / this.MAX_DEPTH));
             const tex = sp.tex;
+            const texSize = sp.texSize || this.TEXTURE_SIZE;
 
             for (let stripe = drawStartX; stripe <= drawEndX; stripe++) {
                 const texX = Math.floor(((stripe - (-spriteWidth / 2 + spriteScreenX)) * texSize) / spriteWidth);
@@ -3383,6 +3503,7 @@ class DoomChemistryGame {
         }
 
         this.renderArenaBanner(cx);
+        if (this.boss) this.boss.renderBanner(this.ctx, this.canvas);
 
         // Subtle pointer-lock / touch hint at top
         if (!this.mouseLocked && !this.currentPuzzle && !this.gameWon && !this.gameOver) {
@@ -3460,17 +3581,18 @@ class DoomChemistryGame {
         this.ctx.lineWidth = 3;
         this.ctx.strokeRect(-34, -110, 68, 110);
 
-        // Glowing bubbling NaOH reagent chamber
+        // Glowing bubbling reagent chamber: NaOH normally, something else in a boss fight
+        const reagent = this.boss && this.boss.reagent;
         this.ctx.fillStyle = '#0f172a';
         this.ctx.fillRect(-20, -96, 40, 52);
-        this.ctx.fillStyle = this.neutralizerFlash > 0 ? '#7dd3fc' : '#00e5a0';
+        this.ctx.fillStyle = this.neutralizerFlash > 0 ? (reagent ? reagent.flash : '#7dd3fc') : (reagent ? reagent.color : '#00e5a0');
         this.ctx.fillRect(-16, -86, 32, 38);
 
         // Reagent label
         this.ctx.fillStyle = '#07151a';
         this.ctx.font = 'bold 11px Courier New, monospace';
         this.ctx.textAlign = 'center';
-        this.ctx.fillText('NaOH', 0, -64);
+        this.ctx.fillText(reagent ? reagent.label : 'NaOH', 0, -64);
 
         // Side fins
         this.ctx.fillStyle = '#1e293b';
@@ -3591,7 +3713,7 @@ class DoomChemistryGame {
                     const fType = (this.floorMap[y] && this.floorMap[y][x]) || 0;
                     this.ctx.fillStyle = fType === 1 ? '#4a3d24'
                         : (fType === 2 || fType === 4 || fType === 5) ? '#475569'
-                        : fType === 3 ? '#102c3d' : '#18222c';
+                        : fType === 3 ? '#102c3d' : fType === 7 ? '#c2410c' : (fType === 8 || fType === 11) ? '#4b5563' : fType === 10 ? '#33274a' : fType === 12 ? '#0f8f8c' : '#18222c';
                     this.ctx.fillRect(tx, ty, tileSize, tileSize);
                 }
             }
@@ -3636,6 +3758,18 @@ class DoomChemistryGame {
             this.ctx.beginPath();
             this.ctx.arc(ex, ey, 3, 0, Math.PI * 2);
             this.ctx.fill();
+        }
+
+        // Boss on minimap
+        if (this.boss && !this.boss.dead) {
+            this.ctx.fillStyle = this.boss.awake ? '#ef4444' : '#78716c';
+            this.ctx.beginPath();
+            this.ctx.arc(minimapX + (this.boss.x / this.TILE_SIZE) * tileSize, minimapY + (this.boss.y / this.TILE_SIZE) * tileSize, tileSize * 1.1, 0, Math.PI * 2);
+            this.ctx.fill();
+            for (const spot of this.boss.minimapSpots()) {
+                this.ctx.fillStyle = spot.color;
+                this.ctx.fillRect(minimapX + spot.x * tileSize - 3, minimapY + spot.y * tileSize - 3, 6, 6);
+            }
         }
 
         // Teleporter on minimap
@@ -3855,6 +3989,7 @@ class DoomChemistryGame {
                 <p>${LabIcons.svg('dna')} Puzzles Solved: <span style="color:#00ff88">${this.puzzlesSolved}/${this.totalPuzzles}</span></p>
                 <p>${LabIcons.svg('heart')} Health Remaining: <span style="color:#00ff88">${this.player.health}%</span></p>
                 ${this.arena && this.arena.found ? `<p>${LabIcons.svg('biohazard')} Secret Reactor Best: <span style="color:#ff6b6b">Wave ${this.arena.best}</span></p>` : ''}
+                ${this.bossesBeaten.map(line => `<p>${LabIcons.svg('flame')} <span style="color:#fb923c">${line}</span></p>`).join('')}
                 <p class="end-grade">${gradeIcon} Grade: <span>${grade}</span> ${gradeIcon}</p>
             </div>
             <button id="restartGame" class="primary-btn">${LabIcons.svg('flask')} Play Again</button>
