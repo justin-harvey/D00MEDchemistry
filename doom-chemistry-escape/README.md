@@ -12,6 +12,34 @@ A browser-based educational game that combines the classic DOOM aesthetic with c
 - 🧪 **Enhanced Chemistry Content** - Professional lab environment
 - ✨ **Delightful Animations** - Engaging visual effects and celebrations
 
+## 🔥 The Foundry (Boss Level)
+
+Behind the blast gate stands **Ferrum Rex, the Iron Colossus**: a hulking iron monster in a shell of hematite (iron ore).
+
+Play it on its own with **The Foundry** button, or reach it as Floor 3 of the four-floor **Full Facility**.
+
+1. The normal NaOH sprayer does nothing to him, because iron oxide is a basic oxide.
+2. Solve a chemistry station to load the sprayer with HCl, then zap him to dissolve the shell (Fe₂O₃ + 6HCl → 2FeCl₃ + 3H₂O).
+3. Keep zapping the bare iron until it oxidises again (4Fe + 3O₂ → 2Fe₂O₃), then find the next station. Three shells and he is scrap.
+
+Watch for his ground slam (back away), slag boulders (leave the glowing ring) and, from phase two, his charge (sidestep it so he hits a wall and stuns himself). If he beats you, you restart at the Foundry gate and keep your progress from earlier floors.
+
+All of his text, questions, difficulty numbers and the level map are at the top of `boss.js`.
+
+## 💎 The Geode (Boss Level 2)
+
+Deep in a crystal cave sleeps **Mohstrosity, the Gem Titan**: a stone giant with a shell of solid mineral. Play it with **The Geode** button, or reach it as Floor 4 of the **Full Facility**.
+
+The fight runs on the **Mohs hardness scale**: a mineral can only be scratched by a harder one.
+
+1. Solve a station to make three crystals grow in the cave.
+2. Walk into the one that is **harder than his shell** to load its grit. A softer one just clinks, and you can swap at any time.
+3. Shatter the shell, then blast the bare stone until he grows a tougher one: calcite (3), quartz (7), then corundum (9).
+
+Watch for crystal spikes (step off the glowing lines), rings of shards (slip through the gaps) and, from phase two, his leap (run out of the glowing ring).
+
+His text, questions, minerals, difficulty numbers and map are at the top of `boss-geode.js`. Code shared by both bosses is in `boss.js`.
+
 ## Features
 
 - **Authentic DOOM-style 3D Engine** with proper raycasting and floor rendering
